@@ -242,6 +242,23 @@ export default function BunnyVideoPlayer({
   const currentSecondRef = useRef(0);
   const durationRef = useRef(0);
   const currentPercentRef = useRef(0);
+  const retryTimerRef = useRef<number | null>(null);
+  const saveFailuresRef = useRef(0);
+  const [saveWarning, setSaveWarning] =
+    useState("");
+  const saveProgressRef = useRef<
+    | ((
+        seconds: number,
+        duration: number,
+        complete?: boolean,
+        options?: {
+          keepalive?: boolean;
+          refreshDashboard?: boolean;
+          retryAttempt?: number;
+        },
+      ) => Promise<void>)
+    | null
+  >(null);
 
   const [playback, setPlayback] =
     useState<StudentLessonPlayback | null>(
@@ -455,6 +472,7 @@ export default function BunnyVideoPlayer({
         options?: {
           keepalive?: boolean;
           refreshDashboard?: boolean;
+          retryAttempt?: number;
         },
       ) => {
         if (
@@ -513,9 +531,11 @@ export default function BunnyVideoPlayer({
           return;
         }
 
+        // حفظ الإكمال لا يُتخطى أبدًا حتى لو كان هناك حفظ جارٍ.
         if (
           savingRef.current &&
-          !options?.keepalive
+          !options?.keepalive &&
+          !shouldComplete
         ) {
           return;
         }
@@ -559,6 +579,9 @@ export default function BunnyVideoPlayer({
               currentSecond,
             );
 
+          saveFailuresRef.current = 0;
+          setSaveWarning("");
+
           if (
             options?.refreshDashboard !==
             false
@@ -582,6 +605,50 @@ export default function BunnyVideoPlayer({
             "SAVE BUNNY VIDEO PROGRESS ERROR",
             saveError,
           );
+
+          // فشل الحفظ: نسمح بإعادة المحاولة ونجدولها تلقائيًا.
+          lastQueuedSecondRef.current = -1;
+          saveFailuresRef.current += 1;
+
+          if (shouldComplete) {
+            setSaveWarning(
+              "لم يتم حفظ تقدمك بعد، سنعيد المحاولة تلقائيًا. ابقَ في الصفحة وتأكد من اتصال الإنترنت.",
+            );
+          }
+
+          const attempt =
+            options?.retryAttempt ?? 0;
+
+          if (attempt < 5) {
+            if (retryTimerRef.current) {
+              window.clearTimeout(
+                retryTimerRef.current,
+              );
+            }
+
+            retryTimerRef.current =
+              window.setTimeout(
+                () => {
+                  retryTimerRef.current =
+                    null;
+                  void saveProgressRef.current?.(
+                    seconds,
+                    duration,
+                    shouldComplete,
+                    {
+                      keepalive: false,
+                      refreshDashboard: true,
+                      retryAttempt:
+                        attempt + 1,
+                    },
+                  );
+                },
+                Math.min(
+                  60000,
+                  5000 * 2 ** attempt,
+                ),
+              );
+          }
         } finally {
           if (!options?.keepalive) {
             savingRef.current = false;
@@ -594,6 +661,18 @@ export default function BunnyVideoPlayer({
         router,
       ],
     );
+
+  useEffect(() => {
+    saveProgressRef.current = saveProgress;
+
+    return () => {
+      if (retryTimerRef.current) {
+        window.clearTimeout(
+          retryTimerRef.current,
+        );
+      }
+    };
+  }, [saveProgress]);
 
   useEffect(() => {
     if (
@@ -625,6 +704,27 @@ export default function BunnyVideoPlayer({
         seconds,
         duration,
       );
+
+      // كتابة واحدة فقط: عند الوصول لحد الإكمال (95%) نحفظ الإكمال فورًا
+      // بدل انتظار نهاية الفيديو. لا حفظ دوري لتقليل الضغط على القاعدة.
+      if (
+        duration > 0 &&
+        !completedRef.current &&
+        !savingRef.current &&
+        !retryTimerRef.current &&
+        (seconds / duration) * 100 >=
+          completionThreshold
+      ) {
+        void saveProgress(
+          seconds,
+          duration,
+          true,
+          {
+            keepalive: false,
+            refreshDashboard: true,
+          },
+        );
+      }
     };
 
     const saveCurrentPosition = () => {
@@ -1103,6 +1203,12 @@ export default function BunnyVideoPlayer({
         <p className="mt-2 text-[10px] font-bold text-slate-400">
           يتم حفظ آخر نقطة مشاهدة تلقائيًا.
         </p>
+
+        {saveWarning && !completed ? (
+          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-700">
+            {saveWarning}
+          </p>
+        ) : null}
       </div>
     </section>
   );
