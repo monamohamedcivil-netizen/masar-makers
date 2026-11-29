@@ -242,7 +242,6 @@ export default function BunnyVideoPlayer({
   const currentSecondRef = useRef(0);
   const durationRef = useRef(0);
   const currentPercentRef = useRef(0);
-  const lastAutoSaveAtRef = useRef(0);
   const retryTimerRef = useRef<number | null>(null);
   const saveFailuresRef = useRef(0);
   const [saveWarning, setSaveWarning] =
@@ -705,28 +704,6 @@ export default function BunnyVideoPlayer({
         seconds,
         duration,
       );
-
-      // حفظ دوري كل 30 ثانية أثناء التشغيل (وليس فقط عند الإيقاف).
-      const nowMs = Date.now();
-
-      if (
-        duration > 0 &&
-        seconds > 0 &&
-        nowMs - lastAutoSaveAtRef.current >=
-          30000
-      ) {
-        lastAutoSaveAtRef.current = nowMs;
-
-        void saveProgress(
-          seconds,
-          duration,
-          false,
-          {
-            keepalive: false,
-            refreshDashboard: false,
-          },
-        );
-      }
     };
 
     const saveCurrentPosition = () => {
