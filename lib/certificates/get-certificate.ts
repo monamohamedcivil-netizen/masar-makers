@@ -1,6 +1,37 @@
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
+import { getStudentRegistrationInfo } from "@/lib/students/registration-info";
+
 import type { CertificateViewModel } from "./types";
+
+const ARABIC_RE = /[\u0600-\u06FF]/;
+
+/*
+ * الشهادة تعرض الاسم الإنجليزي دائمًا: لو الاسم المحفوظ فاضي أو عربي
+ * نقرأ الاسم الإنجليزي من بيانات تسجيل الطالب.
+ */
+async function pickEnglishName(data: {
+  user_id?: string | null;
+  student_name_on_certificate?: string | null;
+  student_name_en?: string | null;
+  student_name?: string | null;
+}): Promise<string> {
+  const stored =
+    data.student_name_on_certificate?.trim() ||
+    data.student_name_en?.trim() ||
+    "";
+
+  if (stored && !ARABIC_RE.test(stored)) return stored;
+
+  if (data.user_id) {
+    const info = await getStudentRegistrationInfo([data.user_id]);
+    const nameEn = info.get(data.user_id)?.nameEn?.trim();
+
+    if (nameEn) return nameEn;
+  }
+
+  return stored || data.student_name?.trim() || "Student";
+}
 
 function getCertificateFileCode(
   certificateType: string | null | undefined,
@@ -73,10 +104,7 @@ export async function getCertificate(
    * 3) الاسم العادي كـ fallback للشهادات القديمة.
    */
   const certificateStudentName =
-    data.student_name_on_certificate?.trim() ||
-    data.student_name_en?.trim() ||
-    data.student_name?.trim() ||
-    "Student";
+    await pickEnglishName(data);
 
   return {
     id: data.id,
@@ -96,7 +124,6 @@ export async function getCertificate(
       certificateStudentName,
 
     studentNameEn:
-      data.student_name_en?.trim() ||
       certificateStudentName,
 
     courseTitle:
@@ -193,10 +220,7 @@ export async function getCertificateByVerificationCode(
     `${appUrl}/verify/${data.verification_code}`;
 
   const certificateStudentName =
-    data.student_name_on_certificate?.trim() ||
-    data.student_name_en?.trim() ||
-    data.student_name?.trim() ||
-    "Student";
+    await pickEnglishName(data);
 
   return {
     id: data.id,
@@ -208,7 +232,6 @@ export async function getCertificateByVerificationCode(
       certificateStudentName,
 
     studentNameEn:
-      data.student_name_en?.trim() ||
       certificateStudentName,
 
     courseTitle:

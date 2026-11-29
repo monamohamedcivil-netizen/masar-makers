@@ -5,6 +5,24 @@ import { getComposedCertificateEligibility } from "@/lib/certificates/composed-e
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { generateCertificateNumber } from "@/lib/certificates";
 import { sendCertificateEmail } from "@/lib/email/send-certificate-email";
+import { getStudentRegistrationInfo } from "@/lib/students/registration-info";
+
+/*
+ * الاسم الإنجليزي للشهادة: من الطلب أولًا، ثم من بيانات التسجيل الأول للطالب.
+ */
+async function resolveEnglishStudentName(
+  userId: string | null | undefined,
+  enrollmentNameEn: string | null | undefined,
+): Promise<string> {
+  const direct = enrollmentNameEn?.trim();
+
+  if (direct) return direct;
+  if (!userId) return "";
+
+  const info = await getStudentRegistrationInfo([userId]);
+
+  return info.get(userId)?.nameEn?.trim() || "";
+}
 const CERTIFICATE_TYPES = [
   "fundamental",
   "advanced",
@@ -941,8 +959,10 @@ if (
     }
 
     const studentName =
-      enrollment.student_name_en?.trim() ||
-      resolvedStudentName;
+      (await resolveEnglishStudentName(
+        enrollment.user_id,
+        enrollment.student_name_en,
+      )) || resolvedStudentName;
 
     // شهادة «يوم واحد + مجاني»: اسم الكورس، لا اسم المحاضرة.
     const courseTitle =
@@ -1151,6 +1171,12 @@ const verificationCode = crypto.randomUUID();
 
 
 
+   const resolvedStudentNameEn =
+  await resolveEnglishStudentName(
+    enrollment.user_id,
+    enrollment.student_name_en,
+  );
+
    const certificatePayload = {
   user_id: enrollment.user_id,
   enrollment_id: enrollment.id,
@@ -1165,8 +1191,11 @@ const verificationCode = crypto.randomUUID();
     resolvedStudentName,
 
   student_name_en:
-    enrollment.student_name_en?.trim() ??
+    resolvedStudentNameEn ||
     resolvedStudentName,
+
+  student_name_on_certificate:
+    resolvedStudentNameEn || null,
 
 student_email:
   resolvedStudentEmail,
