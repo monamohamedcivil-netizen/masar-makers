@@ -704,6 +704,27 @@ export default function BunnyVideoPlayer({
         seconds,
         duration,
       );
+
+      // كتابة واحدة فقط: عند الوصول لحد الإكمال (95%) نحفظ الإكمال فورًا
+      // بدل انتظار نهاية الفيديو. لا حفظ دوري لتقليل الضغط على القاعدة.
+      if (
+        duration > 0 &&
+        !completedRef.current &&
+        !savingRef.current &&
+        !retryTimerRef.current &&
+        (seconds / duration) * 100 >=
+          completionThreshold
+      ) {
+        void saveProgress(
+          seconds,
+          duration,
+          true,
+          {
+            keepalive: false,
+            refreshDashboard: true,
+          },
+        );
+      }
     };
 
     const saveCurrentPosition = () => {
