@@ -488,7 +488,7 @@ export default function TestimonialsFromDB() {
             }).map((_, index) => (
               <div
                 key={index}
-                className="h-[190px] animate-pulse rounded-[18px] border border-[#DCE3EC] bg-white sm:h-[200px] sm:rounded-[20px] lg:h-[210px]"
+                className="h-[190px] animate-pulse rounded-[18px] border border-[#DCE3EC] bg-white sm:min-h-[200px] sm:rounded-[20px] lg:h-[210px]"
               />
             ))}
           </div>
@@ -513,7 +513,7 @@ export default function TestimonialsFromDB() {
               (testimonial, index) => (
                 <article
                   key={`${testimonial.id}-${activeCourse}-${startIndex}-${index}`}
-                  className="group relative flex h-[190px] flex-col overflow-hidden rounded-[18px] border border-[#DCE3EC] bg-white p-3 shadow-[0_12px_30px_rgba(7,21,46,0.06)] transition-all duration-500 hover:-translate-y-1 hover:border-[#F7B548]/65 hover:shadow-[0_18px_40px_rgba(7,21,46,0.11)] sm:h-[200px] sm:rounded-[20px] sm:p-3.5 lg:h-[210px] lg:p-4"
+                  className="group relative flex min-h-[190px] flex-col overflow-hidden rounded-[18px] border border-[#DCE3EC] bg-white p-3 shadow-[0_12px_30px_rgba(7,21,46,0.06)] transition-all duration-500 hover:-translate-y-1 hover:border-[#F7B548]/65 hover:shadow-[0_18px_40px_rgba(7,21,46,0.11)] sm:h-[200px] sm:rounded-[20px] sm:p-3.5 lg:min-h-[210px] lg:p-4"
                 >
                   <Quote
                     className={`pointer-events-none absolute -top-2 h-12 w-12 text-[#F7B548]/10 transition duration-500 group-hover:text-[#F7B548]/20 ${
@@ -557,7 +557,7 @@ export default function TestimonialsFromDB() {
                   </div>
 
                   <blockquote
-                    className={`relative z-10 mt-2.5 flex-1 overflow-hidden line-clamp-4 font-medium text-slate-600 ${
+                    className={`relative z-10 mt-2.5 flex-1 font-medium text-slate-600 ${
                       isArabic
                         ? "text-[9.5px] leading-[1.65] sm:text-[14px] lg:text-[16px]"
                         : "text-[8.8px] leading-[1.55] sm:text-[14px] lg:text-[16px]"

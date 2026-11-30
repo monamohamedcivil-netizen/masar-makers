@@ -226,7 +226,7 @@ description="تقييمات حقيقية ومشاريع نفذها المتدر�
                     ))}
                   </div>
 
-                  <p className="mt-3 line-clamp-4 text-[11px] font-medium leading-5 text-slate-600">
+                  <p className="mt-3 text-[11px] font-medium leading-5 text-slate-600">
                     “{review.review}”
                   </p>
 
