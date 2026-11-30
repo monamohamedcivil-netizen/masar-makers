@@ -155,8 +155,13 @@ export default function OffersModal({
           {current.popup.buttonEnabled ? (
             <button
               type="button"
-              onClick={() => go(current.href)}
-              className="h-12 min-w-[200px] cursor-pointer rounded-full bg-[#F7B548] px-8 text-[15px] font-black text-[#07152E] shadow-[0_10px_30px_rgba(247,181,72,0.45)] transition hover:scale-[1.03] hover:bg-[#FFC766]"
+              onClick={() => {
+                // نغلق شاشة العروض أولًا ثم ننتقل (حتى لو الوجهة في نفس الصفحة).
+                const target = current.href;
+                onClose();
+                go(target);
+              }}
+              className="h-12 min-w-[200px] cursor-pointer rounded-full bg-gradient-to-b from-[#FFE38F] to-[#FFC24A] px-8 text-[15px] font-black text-[#07152E] ring-2 ring-[#FFF0B8]/80 shadow-[0_0_30px_rgba(255,206,92,0.85)] transition hover:scale-[1.03] hover:from-[#FFEDAE] hover:to-[#FFCE66]"
             >
               {buttonText}
             </button>
