@@ -24,6 +24,7 @@ function toTableRow(
     studentCountry: student.studentCountry,
     accountActive: student.accountActive,
     suspensionReason: student.suspensionReason,
+    accountType: student.accountType,
 
     professionalEnrollments:
       student.professionalEnrollments,
@@ -122,8 +123,9 @@ async function getLastSignIns(admin: ReturnType<typeof createAdminClient>) {
 }
 
 export default async function StudentsPage() {
+  // الأدمن يظهر في الجدول (نوع الحساب + الإحصائيات) بدون أن يُحتسب طالبًا.
   const students =
-    await getStudentsSummary();
+    await getStudentsSummary({ includeAdmins: true });
 
   // «عملة الطالب» + هل يرى أسعار الجنيه المصرية (مقيم في مصر) أم الجنيه المحسوب من الريال.
   const admin = createAdminClient();

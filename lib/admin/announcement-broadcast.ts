@@ -7,7 +7,7 @@ import {
   sendAnnouncementEmails,
   type AnnouncementRecipient,
 } from "@/lib/email/announcement-email";
-import { INTERNAL_ACCOUNT_EMAILS } from "@/lib/admin/internal-accounts";
+import { getInternalAccounts } from "@/lib/admin/internal-accounts";
 import {
   getRemainingDailyEmails,
   loadAudience,
@@ -39,7 +39,7 @@ export async function getBroadcastAudienceCount(): Promise<{
   const audience = await loadAudience();
   const quota = await getRemainingDailyEmails(createAdminClient());
 
-  const team = new Set(INTERNAL_ACCOUNT_EMAILS);
+  const team = new Set((await getInternalAccounts()).emails);
 
   return {
     count: audience.length,

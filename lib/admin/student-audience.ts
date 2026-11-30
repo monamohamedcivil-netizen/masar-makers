@@ -23,7 +23,8 @@ export async function loadAudience(): Promise<Audience> {
     const { data, error } = await admin
       .from("profiles")
       .select("id,email,full_name")
-      .eq("role", "student")
+      // الطالب والمدرب لهم نفس صلاحيات الطالب (والفريق role = student).
+      .in("role", ["student", "instructor"])
       .or("is_active.is.null,is_active.eq.true")
       .order("created_at", { ascending: true })
       .range(from, from + pageSize - 1);

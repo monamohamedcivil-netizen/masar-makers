@@ -3,6 +3,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { egpFromSar, isEgyptResident } from "@/lib/pricing/student-currency";
+import { isTrainerUser, loadTrainerPricing, type TrainerPricing } from "@/lib/pricing/trainer-prices";
+import { computeTrainerPrice, liveOriginal, trainerKey, type TrainerKind } from "@/lib/pricing/trainer-shared";
 import { findChatCourse, isOneDayJourneyType } from "@/lib/webchat/courses";
 import { rememberCourse } from "@/lib/webchat/followups";
 import { notifyWebChatAdmins } from "@/lib/webchat/notify";
@@ -144,6 +146,54 @@ export class WebChatEngine {
 
   private get isMember() {
     return Boolean(this.viewer.userId);
+  }
+
+  /* ---------- trainer prices ---------- */
+
+  private trainerPricingCache: TrainerPricing | null | undefined = undefined;
+
+  /** أسعار المدربين لو الزائر حساب «مدرب» (profiles.role = instructor)، وإلا null. */
+  private async trainerPricing(): Promise<TrainerPricing | null> {
+    if (this.trainerPricingCache !== undefined) return this.trainerPricingCache;
+    const trainer = await isTrainerUser(this.db, this.viewer.userId);
+    this.trainerPricingCache = trainer ? await loadTrainerPricing(this.db) : null;
+    return this.trainerPricingCache;
+  }
+
+  /**
+   * صف سعر واحد كما يراه الزائر: السعر العادي (بالعروض) للطالب،
+   * وللمدرب: السعر الأصلي − نسبة المدرب (بدون علاقة بالعروض) مع السعر الأصلي مشطوبًا.
+   * @param percentOnly محاضرات اليوم الواحد بسعر خاص: تأخذ النسبة فقط (السعر الثابت للسعر العام).
+   */
+  private async priceRow(
+    raw: AnyRow,
+    variant: AnyRow | null,
+    key: { kind: TrainerKind; courseId: string; variantId: string | null; code: string; factor: number },
+    percentOnly = false,
+  ): Promise<ShownPrice> {
+    const pricing = await this.trainerPricing();
+    if (!pricing) return shown(raw, variant, this.en);
+    const base = liveOriginal(raw);
+    if (!base) return shown(raw, variant, this.en);
+    const override = pricing.overrides.get(trainerKey(key.kind, key.courseId, key.variantId, key.code));
+    const calc = computeTrainerPrice(
+      base,
+      key.code,
+      override ? { discount_percent: override.discount_percent, price: percentOnly ? null : override.price } : null,
+      pricing.percent,
+      raw.egp_equiv_original,
+      key.factor !== 1 ? key.factor : undefined,
+    );
+    const discounted = calc.price < base;
+    return {
+      variant: variant ? (this.en && clean(variant.title_en) ? clean(variant.title_en) : clean(variant.title)) : null,
+      variantId: variant ? String(variant.id) : null,
+      amount: calc.price,
+      original: discounted ? base : null,
+      offer: discounted ? this.t(`👨‍🏫 سعر خاص للمدربين (خصم ${calc.percent}%)`, `👨‍🏫 Trainer price (${calc.percent}% off)`) : null,
+      egpAmount: calc.egpPrice,
+      egpOriginal: discounted ? calc.egpBase : null,
+    };
   }
 
   private get currency(): string | null {
@@ -650,19 +700,20 @@ export class WebChatEngine {
     const generalTitle = { id: "general", title: "سعر المحاضرة الواحدة", title_en: "Price per lecture" };
 
     const rows: ShownPrice[] = [];
+    const key = { kind: "oneday" as const, courseId: String(course.id), variantId: null, code: source.code, factor: source.factor };
     if (oneDay.lessonId) {
       // The lecture the visitor chose: its special price, or the course's general price.
       const special = specials.find((r) => String(r.lesson_id) === oneDay.lessonId);
       const lesson = titles.get(oneDay.lessonId) ?? generalTitle;
-      if (special) rows.push(shown(special, lesson, this.en));
-      else if (general) rows.push(shown(general, lesson, this.en));
+      if (special) rows.push(await this.priceRow(special, lesson, key, true));
+      else if (general) rows.push(await this.priceRow(general, lesson, key));
     } else {
-      if (general) rows.push(shown(general, generalTitle, this.en));
+      if (general) rows.push(await this.priceRow(general, generalTitle, key));
       const ownedLessons = (await this.owned(course)).lessons;
       for (const r of specials) {
         if (ownedLessons.has(String(r.lesson_id).toLowerCase())) continue;
         const lesson = titles.get(String(r.lesson_id));
-        if (lesson) rows.push(shown(r, lesson, this.en));
+        if (lesson) rows.push(await this.priceRow(r, lesson, key, true));
       }
     }
 
@@ -701,11 +752,13 @@ export class WebChatEngine {
       for (const v of await this.variants(course.id)) {
         if (this.ownsVariant(v, owned)) continue; // already has it → no price for it
         const { data } = await base().eq("variant_id", v.id).maybeSingle();
-        if (data) rows.push(shown(data, v, this.en));
+        if (data)
+          rows.push(await this.priceRow(data, v, { kind: "course", courseId: String(course.id), variantId: String(v.id), code: source.code, factor: source.factor }));
       }
     } else {
       const { data } = await base().is("variant_id", null).maybeSingle();
-      if (data) rows.push(shown(data, null, this.en));
+      if (data)
+        rows.push(await this.priceRow(data, null, { kind: "course", courseId: String(course.id), variantId: null, code: source.code, factor: source.factor }));
     }
     if (source.factor !== 1) rows.splice(0, rows.length, ...rows.map((r) => converted(r, source.factor)));
     const title = clean(course.whatsapp_label || course.title);

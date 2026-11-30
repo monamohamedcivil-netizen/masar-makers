@@ -55,7 +55,7 @@ export async function suspendStudentAccount(
       .maybeSingle();
 
     if (!profile) return { success: false, message: "الحساب غير موجود." };
-    if (String(profile.role) !== "student")
+    if (!["student", "instructor"].includes(String(profile.role)))
       return { success: false, message: "لا يمكن إيقاف حساب مشرف." };
     if (profile.is_active === false)
       return { success: false, message: "الحساب موقوف بالفعل." };

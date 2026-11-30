@@ -1,7 +1,4 @@
-import {
-  INTERNAL_ACCOUNT_EMAILS,
-  getInternalAccountUserIds,
-} from "@/lib/admin/internal-accounts";
+import { getInternalAccounts } from "@/lib/admin/internal-accounts";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -457,10 +454,9 @@ export async function getFinanceData(): Promise<FinanceData> {
   });
 
   // حسابات فريق العمل لا تظهر في المدفوعات ولا التقارير ولا الأعداد.
-  const internalIds = new Set(await getInternalAccountUserIds());
-  const internalEmails = new Set(
-    INTERNAL_ACCOUNT_EMAILS.map((e) => e.toLowerCase()),
-  );
+  const internalAccounts = await getInternalAccounts();
+  const internalIds = new Set(internalAccounts.ids);
+  const internalEmails = new Set(internalAccounts.emails);
   const isInternalPayment = (row: Record<string, unknown>) => {
     if (row.user_id && internalIds.has(String(row.user_id))) return true;
     const emails =

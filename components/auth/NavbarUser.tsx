@@ -34,6 +34,7 @@ const labels = {
     signOutError: "تعذر تسجيل الخروج. حاول مرة أخرى.",
     admin: "مدير المنصة",
     student: "طالب",
+    trainer: "مدرب",
     openMenu: "فتح قائمة المستخدم",
     login: "تسجيل الدخول",
   },
@@ -47,6 +48,7 @@ const labels = {
     signOutError: "Unable to sign out. Please try again.",
     admin: "Administrator",
     student: "Student",
+    trainer: "Trainer",
     openMenu: "Open user menu",
     login: "Login",
   },
@@ -208,6 +210,8 @@ export default function NavbarUser({
         .join(" ")
     : `${firstLetter}${secondLetter}`.toUpperCase();
   const isAdmin = String(role ?? "").toLowerCase() === "admin";
+  // حساب مدرب: نفس صلاحيات الطالب، ويظهر في قائمته أنه «مدرب».
+  const isTrainer = String(role ?? "").toLowerCase() === "instructor";
 
   const menuItems = [
     {
@@ -345,10 +349,12 @@ export default function NavbarUser({
               className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[9px] font-black ${
                 isAdmin
                   ? "bg-[#FFF1D6] text-[#9A6711]"
-                  : "bg-sky-50 text-sky-700"
+                  : isTrainer
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-sky-50 text-sky-700"
               }`}
             >
-              {isAdmin ? text.admin : text.student}
+              {isAdmin ? text.admin : isTrainer ? text.trainer : text.student}
             </span>
           </div>
 
