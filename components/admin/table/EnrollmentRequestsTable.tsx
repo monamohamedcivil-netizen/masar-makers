@@ -51,6 +51,9 @@ export interface EnrollmentRequestRow {
   /** «السعر الأصلي» from the course prices, per currency. */
   suggestedListPrice: Record<string, number>;
   suggestedListPriceAdvanced: Record<string, number>;
+  /** حساب مدرب: سعر المدرب لكل عملة (null = ليس مدربًا). */
+  trainerPrice?: Record<string, number> | null;
+  trainerPriceAdvanced?: Record<string, number> | null;
 }
 
 interface EnrollmentRequestsTableProps {
@@ -711,6 +714,8 @@ export default function EnrollmentRequestsTable({
                             currency={request.subscriptionCurrency}
                             suggestedListPrice={request.suggestedListPrice}
                             suggestedListPriceAdvanced={request.suggestedListPriceAdvanced}
+                            trainerPrice={request.trainerPrice ?? null}
+                            trainerPriceAdvanced={request.trainerPriceAdvanced ?? null}
                           />
                         </div>
                       </td>

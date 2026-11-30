@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { isInternalEmail } from "@/lib/admin/internal-accounts";
+import { isInternalAccount } from "@/lib/admin/internal-accounts";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import { getStudentCurrencies, setStudentCurrency } from "@/lib/pricing/student-currency-store";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -1059,8 +1059,12 @@ export async function createPaymentForEnrollment(
 
     // اشتراكات فريق العمل لا تُسجَّل في المدفوعات.
     if (
-      isInternalEmail((profile as Record<string, unknown> | null)?.email) ||
-      isInternalEmail(enrollment.student_email)
+      await isInternalAccount({
+        emails: [
+          (profile as Record<string, unknown> | null)?.email,
+          enrollment.student_email,
+        ],
+      })
     ) {
       return { success: true, data: { created: false } };
     }

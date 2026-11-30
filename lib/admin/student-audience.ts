@@ -1,4 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/server";
+import { INTERNAL_ACCOUNT_EMAILS } from "@/lib/admin/internal-accounts";
+import type { AudienceSegment } from "@/lib/admin/audience-segments";
 import {
   ANNOUNCEMENT_EMAIL_DAILY_CAP,
 } from "@/lib/email/announcement-email";
@@ -14,16 +16,26 @@ export type Audience = Array<{
   name: string | null;
 }>;
 
-export async function loadAudience(): Promise<Audience> {
+/*
+ * جمهور الإرسال الجماعي (إيميل/إشعار):
+ *  - students           : الطلاب فقط (بدون المدربين وفريق MM والأدمن)
+ *  - students_trainers  : الطلاب والمدربين (بدون فريق MM والأدمن)
+ *  - everyone           : الجميع، ويشمل فريق MM والأدمن
+ * الحسابات الموقوفة لا تُضاف أبدًا.
+ */
+export async function loadAudience(
+  segment: AudienceSegment = "everyone",
+): Promise<Audience> {
   const admin = createAdminClient();
   const audience: Audience = [];
   const pageSize = 1000;
+  const fallbackTeam = new Set(INTERNAL_ACCOUNT_EMAILS);
 
   for (let from = 0; ; from += pageSize) {
+    // "*" حتى يعمل قبل وبعد إضافة عمود is_internal.
     const { data, error } = await admin
       .from("profiles")
-      .select("id,email,full_name")
-      .eq("role", "student")
+      .select("*")
       .or("is_active.is.null,is_active.eq.true")
       .order("created_at", { ascending: true })
       .range(from, from + pageSize - 1);
@@ -32,10 +44,24 @@ export async function loadAudience(): Promise<Audience> {
       throw new Error(error.message);
     }
 
-    for (const row of data ?? []) {
+    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+      const email = String(row.email ?? "").trim();
+      const role = String(row.role ?? "").toLowerCase();
+      const isAdmin = role === "admin" || role === "super_admin";
+      const isTeam =
+        "is_internal" in row
+          ? row.is_internal === true
+          : fallbackTeam.has(email.toLowerCase());
+
+      if (segment !== "everyone") {
+        if (isAdmin || isTeam) continue;
+        if (role === "instructor" && segment === "students") continue;
+        if (role !== "student" && role !== "instructor") continue;
+      }
+
       audience.push({
         id: row.id as string,
-        email: String(row.email ?? "").trim(),
+        email,
         name: (row.full_name as string | null) ?? null,
       });
     }

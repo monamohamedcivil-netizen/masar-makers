@@ -21,6 +21,8 @@ function toTableRow(
     twoPrices: extra.twoPrices,
     suggestedListPrice: extra.suggestion?.main ?? {},
     suggestedListPriceAdvanced: extra.suggestion?.advanced ?? {},
+    trainerPrice: extra.suggestion?.trainer?.main ?? null,
+    trainerPriceAdvanced: extra.suggestion?.trainer?.advanced ?? null,
     subscriptionPriceAdvanced: request.subscriptionPriceAdvanced,
     id: request.id,
     userId: request.userId,

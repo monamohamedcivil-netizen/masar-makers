@@ -12,6 +12,7 @@ import {
   loadAudience,
   rankByActivity,
 } from "@/lib/admin/student-audience";
+import { toAudienceSegment } from "@/lib/admin/audience-segments";
 
 /*
  * إيميل مخصص يكتبه الأدمن ويرسله لكل الطلاب أو لطلاب محددين (أو لنفسه كتجربة).
@@ -51,7 +52,7 @@ export async function listEmailPickerStudents(): Promise<
 > {
   await requireAdmin();
 
-  const audience = await loadAudience();
+  const audience = await loadAudience("everyone");
 
   return audience
     .filter((student) => EMAIL_PATTERN.test(student.email))
@@ -132,6 +133,8 @@ export async function sendCustomEmail(input: {
   subject: string;
   body: string;
   audience: "all" | "selected" | "test";
+  /** مع audience = all: الطلاب فقط / الطلاب والمدربين / الجميع. */
+  segment?: string;
   studentIds?: string[];
   buttonText?: string;
   buttonUrl?: string;
@@ -199,7 +202,9 @@ export async function sendCustomEmail(input: {
 
       targets = [{ id: adminUser.id, email: adminEmail, name: null }];
     } else {
-      const audience = await loadAudience();
+      const audience = await loadAudience(
+        input.audience === "all" ? toAudienceSegment(input.segment) : "everyone",
+      );
 
       if (input.audience === "all") {
         targets = audience;

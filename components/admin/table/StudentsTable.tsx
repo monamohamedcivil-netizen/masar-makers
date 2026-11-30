@@ -5,6 +5,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import AccountSuspensionButton from "@/components/admin/students/AccountSuspensionButton";
 import { saveStudentCurrency } from "@/lib/actions/admin/finance";
+import { setStudentAccountType } from "@/lib/actions/admin/account-type";
+import {
+  ACCOUNT_TYPE_LABEL,
+  EDITABLE_ACCOUNT_TYPES,
+  type AccountType,
+} from "@/lib/accounts/account-type";
 import {
   addStudentBonusPoints,
   getStudentBonusPointsHistory,
@@ -30,6 +36,9 @@ import {
 
 export interface StudentRow {
   userId: string;
+
+  /** طالب / مدرب / فريق MM / أدمن */
+  accountType: AccountType;
 
   studentName: string;
   studentEmail: string;
@@ -103,15 +112,38 @@ export default function StudentsTable({
   const [searchTerm, setSearchTerm] =
     useState("");
 
+  const [typeFilter, setTypeFilter] =
+    useState<"all" | AccountType>("all");
+
+  const typeCounts = useMemo(() => {
+    const counts: Record<AccountType, number> = {
+      student: 0,
+      instructor: 0,
+      team: 0,
+      admin: 0,
+    };
+    for (const student of students) {
+      counts[student.accountType] += 1;
+    }
+    return counts;
+  }, [students]);
+
   const filteredStudents = useMemo(() => {
     const search =
       searchTerm.trim().toLowerCase();
 
+    const byType =
+      typeFilter === "all"
+        ? students
+        : students.filter(
+            (student) => student.accountType === typeFilter,
+          );
+
     if (!search) {
-      return students;
+      return byType;
     }
 
-    return students.filter((student) =>
+    return byType.filter((student) =>
       [
         student.studentName,
         student.studentEmail,
@@ -122,7 +154,7 @@ export default function StudentsTable({
         .toLowerCase()
         .includes(search),
     );
-  }, [students, searchTerm]);
+  }, [students, searchTerm, typeFilter]);
 
   return (
     <section
@@ -149,6 +181,37 @@ export default function StudentsTable({
         </div>
       </div>
 
+      {/* إحصائيات نوع الحساب (الضغط على البطاقة = فلتر) */}
+      <div className="grid grid-cols-2 gap-2 border-b border-slate-200 bg-white p-4 sm:grid-cols-5 sm:px-6">
+        {(
+          [
+            ["all", "كل الحسابات", students.length],
+            ["student", ACCOUNT_TYPE_LABEL.student, typeCounts.student],
+            ["instructor", ACCOUNT_TYPE_LABEL.instructor, typeCounts.instructor],
+            ["team", ACCOUNT_TYPE_LABEL.team, typeCounts.team],
+            ["admin", ACCOUNT_TYPE_LABEL.admin, typeCounts.admin],
+          ] as const
+        ).map(([key, label, count]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTypeFilter(key)}
+            className={`rounded-xl border px-3 py-2 text-right transition ${
+              typeFilter === key
+                ? "border-[#F7B548] bg-[#FFF7E3]"
+                : "border-slate-200 bg-white hover:bg-slate-50"
+            }`}
+          >
+            <span className="block text-[11px] font-black text-slate-500">
+              {label}
+            </span>
+            <span className="block text-lg font-black tabular-nums text-[#07152E]">
+              {count}
+            </span>
+          </button>
+        ))}
+      </div>
+
       <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="relative w-full max-w-md">
           <Search className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -167,7 +230,15 @@ export default function StudentsTable({
         </div>
 
         <div className="w-fit rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-black text-[#07152E]">
-          {filteredStudents.length} طالب
+          {/* العدد بدون الأدمن وفريق MM (نفس قاعدة إحصائيات المنصة) */}
+          {
+            filteredStudents.filter(
+              (student) =>
+                student.accountType === "student" ||
+                student.accountType === "instructor",
+            ).length
+          }{" "}
+          طالب
         </div>
       </div>
 
@@ -245,8 +316,9 @@ function BasicStudentsTable({
 
   const basicColGroup = (
     <colgroup>
-      <col className="w-[17%]" />
-      <col className="w-[12%]" />
+      <col className="w-[14%]" />
+      <col className="w-[8%]" />
+      <col className="w-[10%]" />
       <col className="w-[7%]" />
       <col className="w-[8%]" />
       <col className="w-[6%]" />
@@ -254,7 +326,7 @@ function BasicStudentsTable({
       <col className="w-[5%]" />
       <col className="w-[5%]" />
       <col className="w-[6%]" />
-      <col className="w-[14%]" />
+      <col className="w-[11%]" />
       <col className="w-[7%]" />
       <col className="w-[7%]" />
     </colgroup>
@@ -263,6 +335,7 @@ function BasicStudentsTable({
   const basicHeaderRow = (
     <tr>
       <TableHead>الطالب</TableHead>
+      <TableHead>نوع الحساب</TableHead>
       <TableHead>الهاتف</TableHead>
       <TableHead>الدولة</TableHead>
       <TableHead>عملة الطالب</TableHead>
@@ -312,6 +385,10 @@ function BasicStudentsTable({
                   expanded
                 />
               </td>
+
+              <TableCell>
+                <AccountTypeCell student={student} />
+              </TableCell>
 
               <td className="whitespace-nowrap px-2 py-3 text-center text-xs">
                 {student.studentPhone ? (
@@ -1377,6 +1454,73 @@ const CURRENCY_SOURCE: Record<string, string> = {
 };
 
 /** «عملة الطالب»: تغييرها هنا يُستخدم في الشات وطلبات الاشتراك والمدفوعات. */
+function AccountTypeCell({ student }: { student: StudentRow }) {
+  const router = useRouter();
+  const [value, setValue] = useState<AccountType>(student.accountType);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setValue(student.accountType);
+  }, [student.accountType]);
+
+  if (value === "admin") {
+    return (
+      <span className="inline-flex rounded-full bg-[#FFF1D6] px-2.5 py-1 text-[10px] font-black text-[#9A6711]">
+        {ACCOUNT_TYPE_LABEL.admin}
+      </span>
+    );
+  }
+
+  const save = async (next: AccountType) => {
+    if (next === value) return;
+    const ok = window.confirm(
+      `تغيير نوع حساب «${student.studentName}» من «${ACCOUNT_TYPE_LABEL[value]}» إلى «${ACCOUNT_TYPE_LABEL[next]}»؟`,
+    );
+    if (!ok) return;
+    const previous = value;
+    setValue(next);
+    setSaving(true);
+    setMessage(null);
+    const result = await setStudentAccountType(student.userId, next);
+    setSaving(false);
+    if (!result.success) {
+      setValue(previous);
+      setMessage(result.message || "تعذر الحفظ");
+      return;
+    }
+    setMessage("تم الحفظ");
+    window.setTimeout(() => setMessage(null), 2000);
+    router.refresh();
+  };
+
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <select
+        value={value}
+        disabled={saving}
+        onChange={(event) => void save(event.target.value as AccountType)}
+        className={`w-full max-w-[110px] rounded-lg border px-1.5 py-1 text-[11px] font-bold outline-none focus:border-[#F7B548] ${
+          value === "instructor"
+            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+            : value === "team"
+              ? "border-violet-200 bg-violet-50 text-violet-800"
+              : "border-slate-200 bg-white text-[#07152E]"
+        }`}
+      >
+        {EDITABLE_ACCOUNT_TYPES.map((type) => (
+          <option key={type} value={type}>
+            {ACCOUNT_TYPE_LABEL[type]}
+          </option>
+        ))}
+      </select>
+      {message ? (
+        <span className="text-[10px] font-bold text-slate-500">{message}</span>
+      ) : null}
+    </div>
+  );
+}
+
 function StudentCurrencyCell({ student }: { student: StudentRow }) {
   const router = useRouter();
   const [value, setValue] = useState(student.studentCurrency ?? "");

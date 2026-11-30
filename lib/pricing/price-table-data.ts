@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/server";
 import { getOneDayLessons } from "@/lib/queries/whatsapp-sales";
 import { findChatCourse, variantStageOf } from "@/lib/webchat/courses";
+import { loadTrainerPricing } from "@/lib/pricing/trainer-prices";
 import {
   EMPTY_PRICE_TABLE,
   type OfferInfo,
@@ -8,6 +9,8 @@ import {
   type PriceCourse,
   type PriceTableData,
   type PriceVariant,
+  type TrainerLiveRow,
+  type TrainerTableData,
 } from "@/lib/pricing/offer-table";
 
 /** Reads the price table data (server only). If the migration was not applied yet, `ready` is false. */
@@ -119,8 +122,39 @@ export async function getPriceTableData(): Promise<PriceTableData> {
     } catch {
       // The column just shows "—".
     }
+    // أسعار المدربين: السعر الأصلي الحي + النسبة العامة + التعديلات اليدوية.
+    let trainer: TrainerTableData | undefined;
+    try {
+      const [pricing, liveCourse, liveOneDay] = await Promise.all([
+        loadTrainerPricing(db),
+        db.from("whatsapp_course_prices").select("*"),
+        db.from("whatsapp_oneday_prices").select("*").is("lesson_id", null),
+      ]);
+      const toLive = (kind: "course" | "oneday", r: Record<string, unknown>): TrainerLiveRow => ({
+        kind,
+        course_id: String(r.course_id),
+        variant_id: kind === "course" ? ((r.variant_id as string | null) ?? null) : null,
+        currency_code: String(r.currency_code).toUpperCase(),
+        original_price: num(r.original_price),
+        current_price: num(r.current_price),
+        egp_equiv_original: num(r.egp_equiv_original),
+        is_active: r.is_active !== false,
+      });
+      trainer = {
+        ready: pricing.ready,
+        percent: pricing.percent,
+        overrides: pricing.list,
+        live: [
+          ...((liveCourse.data ?? []) as Array<Record<string, unknown>>).map((r) => toLive("course", r)),
+          ...((liveOneDay.data ?? []) as Array<Record<string, unknown>>).map((r) => toLive("oneday", r)),
+        ],
+      };
+    } catch {
+      trainer = undefined;
+    }
     return {
       ready: true,
+      trainer,
       offers,
       activeOfferId: (settingsRes.data?.active_offer_id as string | null) ?? null,
       rows,

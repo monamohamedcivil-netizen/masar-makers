@@ -11,6 +11,14 @@ import {
   type PriceCellInput,
 } from "@/lib/actions/admin/price-table";
 import { egpFromSar } from "@/lib/pricing/student-currency";
+import { saveTrainerOverride, saveTrainerPercent } from "@/lib/actions/admin/trainer-prices";
+import {
+  DEFAULT_TRAINER_PERCENT,
+  computeTrainerPrice,
+  liveOriginal,
+  trainerKey,
+  type TrainerOverride,
+} from "@/lib/pricing/trainer-shared";
 import {
   CURRENCIES,
   CURRENCY_LABEL,
@@ -127,6 +135,26 @@ export default function PriceTable({ data, kind: initialKind, kindSwitch = false
   const [newName, setNewName] = useState("");
   const [copyPrices, setCopyPrices] = useState(true);
   const [busy, setBusy] = useState(false);
+  // «أسعار الطلاب» (العروض) أو «أسعار المدربين».
+  const [audience, setAudience] = useState<"regular" | "trainer">("regular");
+  const [trainerPercent, setTrainerPercent] = useState<number>(data.trainer?.percent ?? DEFAULT_TRAINER_PERCENT);
+  const [trainerOverrides, setTrainerOverrides] = useState<TrainerOverride[]>(data.trainer?.overrides ?? []);
+
+  const liveMap = useMemo(() => {
+    const map = new Map<string, NonNullable<PriceTableData["trainer"]>["live"][number]>();
+    for (const r of data.trainer?.live ?? []) {
+      map.set(trainerKey(r.kind, r.course_id, r.variant_id, r.currency_code), r);
+    }
+    return map;
+  }, [data.trainer]);
+
+  const overrideMap = useMemo(() => {
+    const map = new Map<string, TrainerOverride>();
+    for (const o of trainerOverrides) {
+      map.set(trainerKey(o.kind, o.course_id, o.variant_id, o.currency_code), o);
+    }
+    return map;
+  }, [trainerOverrides]);
 
   const flash = (text: string, error = false) => {
     setMessage({ text, error });
@@ -263,6 +291,38 @@ export default function PriceTable({ data, kind: initialKind, kindSwitch = false
     flash("تم إنشاء العرض");
   };
 
+  const trainerReady = Boolean(data.trainer?.ready);
+
+  const saveGlobalTrainerPercent = async (value: number) => {
+    const result = await saveTrainerPercent(value);
+    if (!result.success || result.data == null) return flash(result.message || "تعذر الحفظ", true);
+    setTrainerPercent(result.data);
+    flash("تم حفظ نسبة خصم المدربين وتطبيقها في الشات");
+  };
+
+  const saveTrainerCell = async (
+    line: { courseId: string; variantId: string | null },
+    fieldName: "percent" | "price" | "reset",
+    value: number | null,
+  ) => {
+    const result = await saveTrainerOverride({
+      kind,
+      courseId: line.courseId,
+      variantId: kind === "oneday" ? null : line.variantId,
+      currency,
+      field: fieldName,
+      value,
+    });
+    if (!result.success || !result.data) return flash(result.message || "تعذر الحفظ", true);
+    const saved = result.data;
+    const savedKey = trainerKey(saved.kind, saved.course_id, saved.variant_id, saved.currency_code);
+    setTrainerOverrides((prev) => [
+      ...prev.filter((o) => trainerKey(o.kind, o.course_id, o.variant_id, o.currency_code) !== savedKey),
+      saved,
+    ]);
+    flash("تم الحفظ وتطبيقه على المدربين في الشات");
+  };
+
   const isViewActive = viewId !== null && viewId === activeId;
   // عملة غير الجنيه: أعمدة السعر محوّلًا للجنيه بسعر الصرف الحالي.
   const rate = data.rates?.[currency] ?? 0;
@@ -279,7 +339,38 @@ export default function PriceTable({ data, kind: initialKind, kindSwitch = false
 
   return (
     <div dir="rtl" className="space-y-3">
+      {/* أسعار الطلاب (العروض) / أسعار المدربين */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
+          {(
+            [
+              ["regular", "أسعار الطلاب"],
+              ["trainer", "أسعار المدربين"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setAudience(key)}
+              className={`h-9 rounded-xl px-4 text-xs font-black ${
+                audience === key
+                  ? key === "trainer"
+                    ? "bg-emerald-600 text-white"
+                    : "bg-[#07152E] text-white"
+                  : "text-slate-500 hover:bg-slate-100"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {audience === "trainer" && message ? (
+          <span className={`text-xs font-black ${message.error ? "text-red-600" : "text-emerald-600"}`}>{message.text}</span>
+        ) : null}
+      </div>
+
       {/* العروض */}
+      {audience === "regular" ? (
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="grid gap-3 lg:grid-cols-2">
           <label className="block">
@@ -393,6 +484,7 @@ export default function PriceTable({ data, kind: initialKind, kindSwitch = false
           ) : null}
         </div>
       </section>
+      ) : null}
 
       {kindSwitch ? (
         <div className="flex gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
@@ -447,6 +539,8 @@ export default function PriceTable({ data, kind: initialKind, kindSwitch = false
         </span>
       </div>
 
+      {audience === "regular" ? (
+        <>
       {currency === "SAR" ? (
         <p className="rounded-xl bg-amber-50 p-2.5 text-[11px] font-bold text-amber-900">
           عمودا «بالجنيه» هما السعر الذي يراه <b>طلاب الخليج فقط</b> (بلدهم أو رقم هاتفهم خليجي) عند اختيار الجنيه؛ باقي الدول يرون سعر الجنيه العادي. القيمة التلقائية = الريال × سعر الصرف (لأقرب 50)،
@@ -598,6 +692,141 @@ export default function PriceTable({ data, kind: initialKind, kindSwitch = false
         الأسعار تتقرّب تلقائيًا: الجنيه والريال لأقرب 10، والدولار لأقرب 5. اكتبي السعر الأصلي ثم الخصم % أو السعر بعد الخصم (يحسب الآخر تلقائيًا). تغيير السعر الأصلي يبقي نسبة الخصم كما هي.
         سعر جديد لم يُسعَّر من قبل يظهر «—»: اكتبي سعره الأصلي لإنشائه. العملة الجديدة (الدولار) تبدأ غير مفعّلة في الشات.
       </p>
+        </>
+      ) : (
+        <>
+          {!trainerReady ? (
+            <p className="rounded-xl bg-amber-50 p-2.5 text-[11px] font-bold text-amber-900">
+              أسعار المدربين تحتاج تشغيل ملف <span dir="ltr">20261130_trainer_and_team_accounts.sql</span> في Supabase أولًا. حتى ذلك الحين يرى المدرب خصم {DEFAULT_TRAINER_PERCENT}% تلقائيًا ولا يمكن التعديل من هنا.
+            </p>
+          ) : null}
+
+          <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3">
+            <label className="flex items-center gap-2 text-xs font-black text-emerald-900">
+              نسبة خصم المدربين العامة
+              <span className="w-24">
+                <NumCell
+                  value={trainerPercent}
+                  suffix="%"
+                  disabled={!trainerReady}
+                  onSave={(v) => void saveGlobalTrainerPercent(v)}
+                />
+              </span>
+            </label>
+            <p className="text-[11px] font-bold text-emerald-800">
+              سعر المدرب = السعر الأصلي للكورس × (100 − النسبة)% — ثابت ولا يتأثر بالعروض. أي كورس جديد يأخذ النسبة العامة تلقائيًا،
+              ولتغيير كورس بعينه اكتبي له نسبة أو سعرًا في الجدول (↺ يرجعه للنسبة العامة).
+            </p>
+          </section>
+
+          {usdFromSar ? (
+            <p className="rounded-xl bg-sky-50 p-2.5 text-[11px] font-bold text-sky-800">
+              الدولار للعرض فقط: محسوب من سعر الدولار الأصلي في الشات بالنسبة العامة.
+            </p>
+          ) : null}
+
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <table className="w-full min-w-[900px] text-right">
+              <thead className="bg-slate-50 text-[11px] font-black text-slate-500">
+                <tr>
+                  <th className="px-2 py-2.5">الكورس</th>
+                  <th className="px-2 py-2.5">النوع</th>
+                  <th className="px-2 py-2.5">السعر الأصلي (الحالي)</th>
+                  <th className="px-2 py-2.5">نسبة خصم المدرب</th>
+                  <th className="px-2 py-2.5">سعر المدرب</th>
+                  {currency === "SAR" ? <th className="px-2 py-2.5">الأصلي بالجنيه (الخليج)</th> : null}
+                  {currency === "SAR" ? <th className="px-2 py-2.5">سعر المدرب بالجنيه (الخليج)</th> : null}
+                  <th className="px-2 py-2.5">طريقة الحساب</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-3 py-8 text-center text-xs font-bold text-slate-400">
+                      لا توجد كورسات في هذا الفلتر.
+                    </td>
+                  </tr>
+                ) : (
+                  lines.map((line) => {
+                    const keyVariant = kind === "oneday" ? null : line.variantId;
+                    const k = trainerKey(kind, line.courseId, keyVariant, currency);
+                    const live = liveMap.get(k);
+                    const base = live ? liveOriginal(live) : null;
+                    const override = usdFromSar ? undefined : overrideMap.get(k);
+                    const calc =
+                      base != null
+                        ? computeTrainerPrice(
+                            base,
+                            currency,
+                            override,
+                            trainerPercent,
+                            live?.egp_equiv_original,
+                            currency === "SAR" ? rate : undefined,
+                          )
+                        : null;
+                    const editable = trainerReady && !usdFromSar && calc != null;
+                    const custom = Boolean(override && (override.price != null || override.discount_percent != null));
+                    return (
+                      <tr key={`t-${line.courseId}-${line.variantId ?? "main"}`} className="border-t border-slate-100 text-xs">
+                        <td className="px-2 py-1.5 font-black text-[#07152E]">{line.course}</td>
+                        <td className="px-2 py-1.5 font-bold text-slate-600">{line.type}</td>
+                        <td className="px-2 py-1.5 text-center font-bold tabular-nums text-slate-600">
+                          {base != null ? new Intl.NumberFormat("en-US").format(base) : "—"}
+                          {live && !live.is_active ? (
+                            <span className="block text-[10px] text-amber-600">العملة غير مفعّلة في الشات</span>
+                          ) : null}
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <NumCell
+                            value={calc ? calc.percent : null}
+                            suffix="%"
+                            disabled={!editable}
+                            overridden={custom}
+                            onSave={(v) => void saveTrainerCell(line, "percent", v)}
+                            onReset={() => void saveTrainerCell(line, "reset", null)}
+                          />
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <NumCell
+                            value={calc ? calc.price : null}
+                            disabled={!editable}
+                            overridden={custom}
+                            onSave={(v) => void saveTrainerCell(line, "price", v)}
+                            onReset={() => void saveTrainerCell(line, "reset", null)}
+                          />
+                        </td>
+                        {currency === "SAR" ? (
+                          <td className="px-2 py-1.5 text-center font-bold tabular-nums text-slate-600">
+                            {calc?.egpBase != null ? new Intl.NumberFormat("en-US").format(calc.egpBase) : "—"}
+                          </td>
+                        ) : null}
+                        {currency === "SAR" ? (
+                          <td className="px-2 py-1.5 text-center font-black tabular-nums text-[#07152E]">
+                            {calc?.egpPrice != null ? new Intl.NumberFormat("en-US").format(calc.egpPrice) : "—"}
+                          </td>
+                        ) : null}
+                        <td className="px-2 py-1.5 text-[11px] font-bold text-slate-500">
+                          {calc == null
+                            ? "لا يوجد سعر أصلي"
+                            : calc.manual
+                              ? "سعر ثابت يدوي"
+                              : calc.customPercent
+                                ? "نسبة خاصة"
+                                : "النسبة العامة"}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-[11px] font-bold text-slate-400">
+            السعر الأصلي هو السعر الأصلي الحالي في الشات (قبل أي عرض). سعر المدرب يتقرّب: الجنيه والريال لأقرب 10، والدولار لأقرب 5.
+            كتابة نسبة تلغي السعر الثابت، وكتابة سعر ثابت يتجاهل النسبة.
+          </p>
+        </>
+      )}
     </div>
   );
 }

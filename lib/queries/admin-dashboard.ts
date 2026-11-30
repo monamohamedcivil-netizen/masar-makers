@@ -3,10 +3,7 @@ import {
   createClient,
 } from "@/lib/supabase/server";
 
-import {
-  INTERNAL_ACCOUNT_EMAILS,
-  getInternalAccountUserIds,
-} from "@/lib/admin/internal-accounts";
+import { getInternalAccounts } from "@/lib/admin/internal-accounts";
 import {
   getCertificatesDashboard,
 } from "@/lib/actions/admin/certificates-dashboard";
@@ -71,6 +68,8 @@ async function requireAdmin() {
  */
 type Exclusion = {
   userIds: string[];
+  /** إيميلات فريق MM (بأحرف صغيرة). */
+  emails: string[];
 };
 
 async function countRows(
@@ -98,9 +97,9 @@ async function countRows(
   }
 
   if (exclusion) {
-    const emails = INTERNAL_ACCOUNT_EMAILS.map(
-      (email) => `"${email}"`,
-    ).join(",");
+    const emails = exclusion.emails
+      .map((email) => `"${email}"`)
+      .join(",");
 
     if (table === "enrollments") {
       if (exclusion.userIds.length > 0) {
@@ -110,12 +109,14 @@ async function countRows(
         );
       }
 
-      query = query.or(
-        `student_email.is.null,student_email.not.in.(${emails})`,
-      );
+      if (emails) {
+        query = query.or(
+          `student_email.is.null,student_email.not.in.(${emails})`,
+        );
+      }
     }
 
-    if (table === "student_registry") {
+    if (table === "student_registry" && emails) {
       query = query.not(
         "normalized_email",
         "in",
@@ -177,9 +178,7 @@ async function countPaidSubscriptionUnits(
   }
 
   const internalIds = new Set(exclusion.userIds);
-  const internalEmails = new Set(
-    INTERNAL_ACCOUNT_EMAILS.map((e) => e.toLowerCase()),
-  );
+  const internalEmails = new Set(exclusion.emails);
   const grantsAll = new Set([
     "integrated",
     "professional",
@@ -209,10 +208,10 @@ export async function getAdminDashboardStats():
 Promise<AdminDashboardStats> {
   await requireAdmin();
 
-  const internalUserIds =
-    await getInternalAccountUserIds();
+  const internal = await getInternalAccounts();
   const exclusion: Exclusion = {
-    userIds: internalUserIds,
+    userIds: internal.ids,
+    emails: internal.emails,
   };
 
   const [
@@ -314,6 +313,9 @@ Promise<AdminDashboardStats> {
 
 /** عدد المسجّلين في المنصة (نفس رقم «إجمالي الطلاب» في لوحة التحكم). */
 export async function getRegisteredStudentsCount(): Promise<number> {
-  const internalUserIds = await getInternalAccountUserIds();
-  return countRows("student_registry", [], { userIds: internalUserIds });
+  const internal = await getInternalAccounts();
+  return countRows("student_registry", [], {
+    userIds: internal.ids,
+    emails: internal.emails,
+  });
 }

@@ -11,7 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 type AnyRow = Record<string, any>;
 
-/** Fallback if the database function is not there yet (keep in sync with web_chat_settings.team_emails). */
+/** Fallback only before 20261130_trainer_and_team_accounts.sql (team = profiles.is_internal after it). */
 const TEAM_EMAILS = new Set([
   "mona.mohamed.civil@gmail.com",
   "mona_abdallah2013@hotmail.com",
@@ -21,7 +21,7 @@ const TEAM_EMAILS = new Set([
   "m.f.sherif@gmail.com",
 ]);
 
-/** Is this chat opened by the Masar Makers team or Mona (admin role or a team email)? */
+/** Is this chat opened by the Masar Makers team or Mona (admin / super admin or «فريق MM»)? */
 export async function isTeamChat(db: SupabaseClient, userId: string | null, contactId?: string | null): Promise<boolean> {
   if (!userId && !contactId) return false;
   const { data, error } = await db.rpc("web_chat_is_team", { p_user: userId, p_contact: contactId ?? null });
@@ -30,8 +30,12 @@ export async function isTeamChat(db: SupabaseClient, userId: string | null, cont
   let uid = userId;
   if (!uid && contactId) uid = (await db.from("web_chat_contacts").select("user_id").eq("id", contactId).maybeSingle()).data?.user_id ?? null;
   if (!uid) return false;
-  const { data: p } = await db.from("profiles").select("role,email").eq("id", uid).maybeSingle();
-  return ["admin", "super_admin"].includes(String(p?.role ?? "")) || TEAM_EMAILS.has(String(p?.email ?? "").toLowerCase());
+  const { data: p } = await db.from("profiles").select("*").eq("id", uid).maybeSingle();
+  const row = (p ?? {}) as AnyRow;
+  if (["admin", "super_admin"].includes(String(row.role ?? ""))) return true;
+  // فريق MM من جدول الطلاب (profiles.is_internal)، والقائمة الثابتة قبل تشغيل ملف SQL فقط.
+  if ("is_internal" in row) return row.is_internal === true;
+  return TEAM_EMAILS.has(String(row.email ?? "").toLowerCase());
 }
 
 /** Courses of a session, in order (course_ids, else the current course). */

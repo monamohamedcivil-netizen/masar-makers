@@ -26,7 +26,7 @@ async function adminClient() {
       .eq("id", user.id)
       .single();
 
-  if (profile?.role !== "admin") {
+  if (!["admin", "super_admin"].includes(String(profile?.role ?? ""))) {
     throw new Error(
       "هذه العملية للإدارة فقط.",
     );

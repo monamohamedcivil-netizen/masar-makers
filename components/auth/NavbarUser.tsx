@@ -34,6 +34,7 @@ const labels = {
     signOutError: "تعذر تسجيل الخروج. حاول مرة أخرى.",
     admin: "مدير المنصة",
     student: "طالب",
+    trainer: "مدرب",
     openMenu: "فتح قائمة المستخدم",
     login: "تسجيل الدخول",
   },
@@ -47,6 +48,7 @@ const labels = {
     signOutError: "Unable to sign out. Please try again.",
     admin: "Administrator",
     student: "Student",
+    trainer: "Trainer",
     openMenu: "Open user menu",
     login: "Login",
   },
@@ -110,10 +112,8 @@ export default function NavbarUser({
         return;
       }
 
-      const metadataRole =
-        typeof user.user_metadata?.role === "string"
-          ? user.user_metadata.role
-          : null;
+      // الدور من جدول profiles فقط (بيانات الحساب user_metadata يغيّرها المستخدم نفسه).
+      const metadataRole = null;
 
       try {
         const supabase = createClient();
@@ -150,7 +150,7 @@ export default function NavbarUser({
     return () => {
       cancelled = true;
     };
-  }, [user?.id, user?.user_metadata?.role]);
+  }, [user?.id]);
 
   if (loading) {
     return (
@@ -207,7 +207,11 @@ export default function NavbarUser({
         .filter(Boolean)
         .join(" ")
     : `${firstLetter}${secondLetter}`.toUpperCase();
-  const isAdmin = String(role ?? "").toLowerCase() === "admin";
+  const isAdmin = ["admin", "super_admin"].includes(
+    String(role ?? "").toLowerCase(),
+  );
+  // حساب مدرب: نفس صلاحيات الطالب، ويظهر في قائمته أنه «مدرب».
+  const isTrainer = String(role ?? "").toLowerCase() === "instructor";
 
   const menuItems = [
     {
@@ -345,10 +349,12 @@ export default function NavbarUser({
               className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[9px] font-black ${
                 isAdmin
                   ? "bg-[#FFF1D6] text-[#9A6711]"
-                  : "bg-sky-50 text-sky-700"
+                  : isTrainer
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-sky-50 text-sky-700"
               }`}
             >
-              {isAdmin ? text.admin : text.student}
+              {isAdmin ? text.admin : isTrainer ? text.trainer : text.student}
             </span>
           </div>
 

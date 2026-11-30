@@ -1496,7 +1496,7 @@ async function notifyAdminsOfHumanSupport(
     } = await supabase
       .from("profiles")
       .select("id")
-      .eq("role", "admin");
+      .in("role", ["admin", "super_admin"]);
 
     if (adminsError) {
       throw adminsError;

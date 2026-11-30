@@ -2,6 +2,11 @@
 
 import { getMasarPassportForAdminList } from "@/lib/dashboard/masar-passport";
 import { revalidatePath } from "next/cache";
+import {
+  accountTypeOf,
+  type AccountType,
+} from "@/lib/accounts/account-type";
+import { INTERNAL_ACCOUNT_EMAILS } from "@/lib/admin/internal-accounts";
 
 import {
   createClient,
@@ -17,6 +22,9 @@ export interface StudentSummary {
 
   accountActive: boolean;
   suspensionReason: string | null;
+
+  /** طالب / مدرب / فريق MM / أدمن */
+  accountType: AccountType;
 
   professionalEnrollments: number;
   oneDayEnrollments: number;
@@ -266,7 +274,9 @@ function getEnrollmentJourneyCount(
   return 1;
 }
 
-export async function getStudentsSummary(): Promise<
+export async function getStudentsSummary(
+  options: { includeAdmins?: boolean } = {},
+): Promise<
   StudentSummary[]
 > {
   const supabase = await createClient();
@@ -623,6 +633,15 @@ for (const bonusRow of bonusPointRows) {
         getStudentCountry(profile),
 
       accountActive: profile?.is_active !== false,
+      accountType: accountTypeOf(
+        profile?.role,
+        profile && "is_internal" in profile
+          ? profile.is_internal === true
+          : // قبل تشغيل ملف SQL: نفس القائمة الثابتة القديمة.
+            INTERNAL_ACCOUNT_EMAILS.includes(
+              String(profile?.email ?? "").trim().toLowerCase(),
+            ),
+      ),
       suspensionReason:
         typeof profile?.suspension_reason === "string"
           ? profile.suspension_reason
@@ -822,8 +841,9 @@ lastRewardRedeemedAt: null,
       normalizeValue(profile.role);
 
     if (
-      role === "admin" ||
-      role === "super_admin"
+      !options.includeAdmins &&
+      (role === "admin" ||
+        role === "super_admin")
     ) {
       continue;
     }

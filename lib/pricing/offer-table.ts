@@ -1,5 +1,7 @@
 /** Shared (client + server) types and helpers for the unified price table. */
 
+import type { TrainerOverride } from "@/lib/pricing/trainer-shared";
+
 export type PriceKind = "course" | "oneday";
 export type PriceTrack = "Road Design" | "Traffic Engineering" | "other";
 export const CURRENCIES = ["EGP", "SAR", "USD"] as const;
@@ -59,6 +61,28 @@ export type PriceTableData = {
   oneDayLectureCounts: Record<string, number>;
   /** سعر الصرف: كم جنيه = 1 وحدة من العملة (finance_exchange_rates). */
   rates: Record<string, number>;
+  /** أسعار المدربين (فلتر «المدرب» في الجدول). */
+  trainer?: TrainerTableData;
+};
+
+/** صف سعر حي (whatsapp_course_prices / سعر اليوم الواحد العام) = السعر الأصلي الذي يراه الطالب. */
+export type TrainerLiveRow = {
+  kind: PriceKind;
+  course_id: string;
+  variant_id: string | null;
+  currency_code: string;
+  original_price: number | null;
+  current_price: number | null;
+  egp_equiv_original: number | null;
+  is_active: boolean;
+};
+
+export type TrainerTableData = {
+  /** ملف SQL الخاص بأسعار المدربين مُطبَّق. */
+  ready: boolean;
+  percent: number;
+  overrides: TrainerOverride[];
+  live: TrainerLiveRow[];
 };
 
 export const EMPTY_PRICE_TABLE: PriceTableData = {

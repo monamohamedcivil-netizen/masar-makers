@@ -10,7 +10,7 @@ async function adminClient() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error("يجب تسجيل الدخول أولاً.");
   const { data: profile } = await supabase.from("profiles").select("role,is_active").eq("id", user.id).single();
-  if (profile?.role !== "admin" || profile?.is_active === false) throw new Error("ليس لديك صلاحية لتنفيذ هذا الإجراء.");
+  if (!["admin", "super_admin"].includes(String(profile?.role ?? "")) || profile?.is_active === false) throw new Error("ليس لديك صلاحية لتنفيذ هذا الإجراء.");
   return supabase;
 }
 
