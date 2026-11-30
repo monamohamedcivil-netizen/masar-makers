@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useSwipe } from "@/lib/hooks/use-swipe";
 import {
   ChevronLeft,
@@ -200,16 +206,55 @@ function getInitialLetters(
     : fallbackLetters;
 }
 
+type SpanMetrics = {
+  width: number;
+  gap: number;
+  pad: number;
+  font: string;
+};
+
+let measureContext: CanvasRenderingContext2D | null = null;
+
 /*
- * عدد أعمدة الكارت حسب طول الرأي (تقريبًا 150 حرفًا تكفي 4 أسطر في كارت واحد).
+ * عدد أعمدة الكارت حسب طول الرأي الفعلي: نقيس عرض النص بنفس الخط، فإن لم
+ * يكفِ 3 أسطر في كارت واحد نوسّع الكارت لعمودين ثم ثلاثة. الآراء القصيرة
+ * تبقى بالأبعاد العادية.
  */
-function getReviewSpan(review: string | null | undefined) {
-  const length = (review ?? "").trim().length;
+function getReviewSpan(
+  review: string | null | undefined,
+  metrics: SpanMetrics | null,
+  cols: number,
+) {
+  if (!metrics || cols <= 1) return 1;
 
-  if (length <= 150) return 1;
-  if (length <= 320) return 2;
+  if (!measureContext) {
+    measureContext = document
+      .createElement("canvas")
+      .getContext("2d");
+  }
 
-  return 3;
+  if (!measureContext) return 1;
+
+  measureContext.font = metrics.font;
+
+  const textWidth =
+    measureContext.measureText(`“${(review ?? "").trim()}”`)
+      .width * 1.12;
+
+  const colOuter =
+    (metrics.width - (cols - 1) * metrics.gap) / cols;
+
+  for (let span = 1; span <= cols; span += 1) {
+    const outer =
+      span * colOuter + (span - 1) * metrics.gap;
+    const inner = outer - 2 * metrics.pad;
+
+    if (inner > 0 && Math.ceil(textWidth / inner) <= 3) {
+      return span;
+    }
+  }
+
+  return cols;
 }
 
 export default function TestimonialsFromDB() {
@@ -217,6 +262,9 @@ export default function TestimonialsFromDB() {
   const [activeCourse, setActiveCourse] = useState<CourseId>("all");
   const [startIndex, setStartIndex] = useState(0);
   const [visibleCount, setVisibleCount] = useState(2);
+  const probeRef = useRef<HTMLDivElement | null>(null);
+  const probeTextRef = useRef<HTMLParagraphElement | null>(null);
+  const [metrics, setMetrics] = useState<SpanMetrics | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [locale, setLocale] = useState<Locale>("ar");
@@ -366,6 +414,39 @@ export default function TestimonialsFromDB() {
     );
   }, [activeCourse, testimonials]);
 
+  useEffect(() => {
+    const measure = () => {
+      const box = probeRef.current;
+      const text = probeTextRef.current;
+
+      if (!box || !text) return;
+
+      const viewport = window.innerWidth;
+      const style = window.getComputedStyle(text);
+
+      setMetrics({
+        width: box.clientWidth,
+        gap: viewport >= 1024 ? 14 : viewport >= 640 ? 12 : 10,
+        pad: (viewport >= 1024 ? 16 : viewport >= 640 ? 14 : 12) + 1,
+        font: `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`,
+      });
+    };
+
+    measure();
+    window.addEventListener("resize", measure);
+    void document.fonts?.ready.then(measure);
+
+    return () => window.removeEventListener("resize", measure);
+  }, [isArabic, visibleCount]);
+
+  const cols = Math.max(1, Math.min(3, visibleCount));
+
+  const spanOf = useCallback(
+    (review: string | null | undefined) =>
+      getReviewSpan(review, metrics, cols),
+    [metrics, cols],
+  );
+
   const visibleTestimonials = useMemo(() => {
     if (filteredTestimonials.length === 0) {
       return [];
@@ -383,10 +464,7 @@ export default function TestimonialsFromDB() {
     for (let index = 0; index < total; index += 1) {
       const item =
         filteredTestimonials[(startIndex + index) % total];
-      const span = Math.min(
-        maxUnits,
-        getReviewSpan(item.review),
-      );
+      const span = Math.min(maxUnits, spanOf(item.review));
 
       if (picked.length > 0 && units + span > maxUnits) {
         break;
@@ -403,6 +481,7 @@ export default function TestimonialsFromDB() {
     filteredTestimonials,
     startIndex,
     visibleCount,
+    spanOf,
   ]);
 
   const next = () => {
@@ -501,6 +580,24 @@ export default function TestimonialsFromDB() {
           </div>
         </div>
 
+        {/* قياس خط النص لتحديد عرض الكارت (غير مرئي) */}
+        <div
+          ref={probeRef}
+          aria-hidden
+          className="pointer-events-none h-0 w-full overflow-hidden opacity-0"
+        >
+          <p
+            ref={probeTextRef}
+            className={`font-medium ${
+              isArabic
+                ? "text-[9.5px] sm:text-[14px] lg:text-[16px]"
+                : "text-[8.8px] sm:text-[14px] lg:text-[16px]"
+            }`}
+          >
+            x
+          </p>
+        </div>
+
         {/* Loading */}
         {isLoading ? (
           <div
@@ -530,11 +627,11 @@ export default function TestimonialsFromDB() {
             {...swipe}
             className={`mx-auto grid gap-2.5 sm:gap-3 lg:gap-3.5 ${
               visibleTestimonials.length === 1 &&
-              getReviewSpan(visibleTestimonials[0].review) === 1
+              spanOf(visibleTestimonials[0].review) === 1
                 ? "max-w-[430px] grid-cols-1"
                 : visibleTestimonials.length === 2 &&
                     visibleTestimonials.every(
-                      (item) => getReviewSpan(item.review) === 1,
+                      (item) => spanOf(item.review) === 1,
                     )
                   ? "max-w-[900px] grid-cols-2"
                   : visibleCount >= 3
@@ -547,15 +644,9 @@ export default function TestimonialsFromDB() {
                 <article
                   key={`${testimonial.id}-${activeCourse}-${startIndex}-${index}`}
                   className={`${
-                    Math.min(
-                      Math.max(1, visibleCount),
-                      getReviewSpan(testimonial.review),
-                    ) >= 3
+                    spanOf(testimonial.review) >= 3
                       ? "col-span-3"
-                      : Math.min(
-                            Math.max(1, visibleCount),
-                            getReviewSpan(testimonial.review),
-                          ) === 2
+                      : spanOf(testimonial.review) === 2
                         ? "col-span-2"
                         : ""
                   } group relative flex h-[190px] flex-col overflow-hidden rounded-[18px] border border-[#DCE3EC] bg-white p-3 shadow-[0_12px_30px_rgba(7,21,46,0.06)] transition-all duration-500 hover:-translate-y-1 hover:border-[#F7B548]/65 hover:shadow-[0_18px_40px_rgba(7,21,46,0.11)] sm:h-[200px] sm:rounded-[20px] sm:p-3.5 lg:h-[210px] lg:p-4`}
