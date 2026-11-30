@@ -200,6 +200,18 @@ function getInitialLetters(
     : fallbackLetters;
 }
 
+/*
+ * عدد أعمدة الكارت حسب طول الرأي (تقريبًا 150 حرفًا تكفي 4 أسطر في كارت واحد).
+ */
+function getReviewSpan(review: string | null | undefined) {
+  const length = (review ?? "").trim().length;
+
+  if (length <= 150) return 1;
+  if (length <= 320) return 2;
+
+  return 3;
+}
+
 export default function TestimonialsFromDB() {
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
   const [activeCourse, setActiveCourse] = useState<CourseId>("all");
@@ -359,19 +371,34 @@ export default function TestimonialsFromDB() {
       return [];
     }
 
-    const count = Math.min(
-      visibleCount,
-      filteredTestimonials.length,
-    );
+    /*
+     * ارتفاع الكروت ثابت وأربعة أسطر كحد أقصى. الرأي الطويل يأخذ عرض
+     * كارتين أو ثلاثة بدل أن يطول، وإجمالي العرض في الصف لا يتجاوز 3.
+     */
+    const maxUnits = Math.max(1, visibleCount);
+    const total = filteredTestimonials.length;
+    const picked: typeof filteredTestimonials = [];
+    let units = 0;
 
-    return Array.from(
-      { length: count },
-      (_, index) =>
-        filteredTestimonials[
-          (startIndex + index) %
-            filteredTestimonials.length
-        ],
-    );
+    for (let index = 0; index < total; index += 1) {
+      const item =
+        filteredTestimonials[(startIndex + index) % total];
+      const span = Math.min(
+        maxUnits,
+        getReviewSpan(item.review),
+      );
+
+      if (picked.length > 0 && units + span > maxUnits) {
+        break;
+      }
+
+      picked.push(item);
+      units += span;
+
+      if (units >= maxUnits) break;
+    }
+
+    return picked;
   }, [
     filteredTestimonials,
     startIndex,
@@ -488,7 +515,7 @@ export default function TestimonialsFromDB() {
             }).map((_, index) => (
               <div
                 key={index}
-                className="h-[190px] animate-pulse rounded-[18px] border border-[#DCE3EC] bg-white sm:min-h-[200px] sm:rounded-[20px] lg:h-[210px]"
+                className="h-[190px] animate-pulse rounded-[18px] border border-[#DCE3EC] bg-white sm:h-[200px] sm:rounded-[20px] lg:h-[210px]"
               />
             ))}
           </div>
@@ -502,18 +529,36 @@ export default function TestimonialsFromDB() {
           <div
             {...swipe}
             className={`mx-auto grid gap-2.5 sm:gap-3 lg:gap-3.5 ${
-              visibleTestimonials.length === 1
+              visibleTestimonials.length === 1 &&
+              getReviewSpan(visibleTestimonials[0].review) === 1
                 ? "max-w-[430px] grid-cols-1"
-                : visibleTestimonials.length === 2
+                : visibleTestimonials.length === 2 &&
+                    visibleTestimonials.every(
+                      (item) => getReviewSpan(item.review) === 1,
+                    )
                   ? "max-w-[900px] grid-cols-2"
-                  : "grid-cols-3"
+                  : visibleCount >= 3
+                    ? "grid-cols-3"
+                    : "grid-cols-2"
             }`}
           >
             {visibleTestimonials.map(
               (testimonial, index) => (
                 <article
                   key={`${testimonial.id}-${activeCourse}-${startIndex}-${index}`}
-                  className="group relative flex min-h-[190px] flex-col overflow-hidden rounded-[18px] border border-[#DCE3EC] bg-white p-3 shadow-[0_12px_30px_rgba(7,21,46,0.06)] transition-all duration-500 hover:-translate-y-1 hover:border-[#F7B548]/65 hover:shadow-[0_18px_40px_rgba(7,21,46,0.11)] sm:h-[200px] sm:rounded-[20px] sm:p-3.5 lg:min-h-[210px] lg:p-4"
+                  className={`${
+                    Math.min(
+                      Math.max(1, visibleCount),
+                      getReviewSpan(testimonial.review),
+                    ) >= 3
+                      ? "col-span-3"
+                      : Math.min(
+                            Math.max(1, visibleCount),
+                            getReviewSpan(testimonial.review),
+                          ) === 2
+                        ? "col-span-2"
+                        : ""
+                  } group relative flex h-[190px] flex-col overflow-hidden rounded-[18px] border border-[#DCE3EC] bg-white p-3 shadow-[0_12px_30px_rgba(7,21,46,0.06)] transition-all duration-500 hover:-translate-y-1 hover:border-[#F7B548]/65 hover:shadow-[0_18px_40px_rgba(7,21,46,0.11)] sm:h-[200px] sm:rounded-[20px] sm:p-3.5 lg:h-[210px] lg:p-4`}
                 >
                   <Quote
                     className={`pointer-events-none absolute -top-2 h-12 w-12 text-[#F7B548]/10 transition duration-500 group-hover:text-[#F7B548]/20 ${
@@ -557,7 +602,7 @@ export default function TestimonialsFromDB() {
                   </div>
 
                   <blockquote
-                    className={`relative z-10 mt-2.5 flex-1 font-medium text-slate-600 ${
+                    className={`relative z-10 mt-2.5 flex-1 overflow-hidden line-clamp-4 font-medium text-slate-600 ${
                       isArabic
                         ? "text-[9.5px] leading-[1.65] sm:text-[14px] lg:text-[16px]"
                         : "text-[8.8px] leading-[1.55] sm:text-[14px] lg:text-[16px]"
