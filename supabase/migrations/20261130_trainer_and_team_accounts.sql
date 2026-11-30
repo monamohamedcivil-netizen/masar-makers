@@ -8,7 +8,9 @@
 --   alter table public.profiles drop column is_internal;
 --   drop table public.trainer_price_overrides;
 --   alter table public.price_offer_settings drop column trainer_discount_percent;
---   ثم إعادة دالة guard_profile_student_sensitive_updates بدون سطر is_internal.
+--   ثم إعادة دالة guard_profile_student_sensitive_updates بدون سطر is_internal،
+--   ودالة web_chat_is_team لنسختها في 20261116_web_chat_followup_team_multi_course.sql،
+--   ودالة notify_admins_whatsapp_human_mode بشرط role = 'admin' فقط.
 
 -- 1) عمود فريق MM
 alter table public.profiles
@@ -106,3 +108,97 @@ create policy "admins manage trainer prices"
   to authenticated
   using (public.is_admin())
   with check (public.is_admin());
+
+-- 6) شات المنصة: «فريق MM» = profiles.is_internal (بدل قائمة web_chat_settings.team_emails)
+--    نفس الحسابات الستة بعد الخطوة 2، وأي تعديل من جدول الطلاب ينعكس على الشات.
+create or replace function public.web_chat_is_team(p_user uuid, p_contact uuid default null)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $function$
+  select exists (
+    select 1
+      from profiles p
+     where p.id in (
+             p_user,
+             (select c.user_id from web_chat_contacts c where c.id = p_contact)
+           )
+       and (
+             p.role::text in ('admin', 'super_admin')
+             or p.is_internal = true
+           )
+  );
+$function$;
+
+-- 7) تنبيه «العميل طلب خدمة العملاء من واتساب» يصل للأدمن والسوبر أدمن
+create or replace function public.notify_admins_whatsapp_human_mode()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+DECLARE
+  v_notification_id uuid;
+  v_course_title text;
+  v_body text;
+BEGIN
+  -- Only notify when entering Human Mode.
+  IF NEW.mode IS DISTINCT FROM 'human' THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'UPDATE' AND OLD.mode IS NOT DISTINCT FROM 'human' THEN
+    RETURN NEW;
+  END IF;
+
+  -- Optional course context.
+  IF NEW.current_course_id IS NOT NULL THEN
+    SELECT COALESCE(whatsapp_label, title)
+      INTO v_course_title
+    FROM public.whatsapp_courses
+    WHERE id = NEW.current_course_id
+    LIMIT 1;
+  END IF;
+
+  v_body :=
+    'العميل ' || NEW.phone ||
+    ' طلب التحدث مع خدمة العملاء عبر WhatsApp.' ||
+    CASE
+      WHEN v_course_title IS NOT NULL
+        THEN ' الكورس الحالي: ' || v_course_title || '.'
+      ELSE ''
+    END;
+
+  INSERT INTO public.notifications (
+    title,
+    body,
+    type,
+    action_url
+  )
+  VALUES (
+    'طلب خدمة عملاء من WhatsApp',
+    v_body,
+    'admin_whatsapp_human_support',
+    '/admin/whatsapp-sales'
+  )
+  RETURNING id INTO v_notification_id;
+
+  INSERT INTO public.notification_recipients (
+    notification_id,
+    user_id,
+    is_read
+  )
+  SELECT
+    v_notification_id,
+    p.id,
+    false
+  FROM public.profiles p
+  WHERE
+    p.role in ('admin', 'super_admin')
+    AND p.is_active = true;
+
+  RETURN NEW;
+END;
+$function$;

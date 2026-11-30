@@ -92,7 +92,7 @@ export async function applyAutoFlags(
           "user_id,course_id,student_email,rating,general_survey_completed,detailed_survey_completed",
         )
         .limit(5000),
-      admin.from("profiles").select("id,email").limit(5000),
+      admin.from("profiles").select("id,email,role").limit(5000),
       admin.from("courses").select("id,course_code"),
       enrollmentIds.length
         ? admin.from("enrollments").select("id,user_id").in("id", enrollmentIds)
@@ -136,8 +136,10 @@ export async function applyAutoFlags(
   }
 
   const userByEmail = new Map<string, string>();
+  const trainerIds = new Set<string>();
   for (const pr of (profileRes.data ?? []) as Array<Record<string, unknown>>) {
     if (pr.email) userByEmail.set(lower(pr.email), String(pr.id));
+    if (lower(pr.role) === "instructor") trainerIds.add(String(pr.id));
   }
 
   const courseByCode = new Map<string, string>();
@@ -150,12 +152,28 @@ export async function applyAutoFlags(
     userByEnrollment.set(String(e.id), String(e.user_id));
   }
 
+  /** نوع حساب صاحب الدفعة (بالـ user_id أو أي إيميل مكتوب في الدفعة). */
+  const accountTypeOf = (p: FinancePayment): FinancePayment["account_type"] => {
+    const ids = new Set<string>();
+    const direct =
+      (p.enrollment_id ? userByEnrollment.get(p.enrollment_id) : undefined) ??
+      (p as FinancePayment & { user_id?: string | null }).user_id;
+    if (direct) ids.add(direct);
+    for (const em of (p.email ?? "").toLowerCase().match(EMAIL_RE) ?? []) {
+      const uid = userByEmail.get(em);
+      if (uid) ids.add(uid);
+    }
+    if (ids.size === 0) return null;
+    return [...ids].some((u) => trainerIds.has(u)) ? "instructor" : "student";
+  };
+
   return rows.map((p) => {
     const courseId =
       p.course_id ?? (p.course_code ? courseByCode.get(p.course_code) : undefined);
     if (!courseId)
       return {
         ...p,
+        account_type: accountTypeOf(p),
         certificate_issued: false,
         survey_done: false,
         account_status: "none",
@@ -194,6 +212,7 @@ export async function applyAutoFlags(
       certificate_issued: certKeysToCheck.some((k) => certKeys.has(k)),
       survey_done: keys.some((k) => surveyKeys.has(k)),
       account_status: accountStatus,
+      account_type: accountTypeOf(p),
     };
   });
 }

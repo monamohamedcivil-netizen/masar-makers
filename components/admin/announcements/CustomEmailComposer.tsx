@@ -7,6 +7,11 @@ import { Mail, Search, Send } from "lucide-react";
 
 import { getBroadcastAudienceCount } from "@/lib/admin/announcement-broadcast";
 import {
+  AUDIENCE_SEGMENT_LABEL,
+  toAudienceSegment,
+  type AudienceSegment,
+} from "@/lib/admin/audience-segments";
+import {
   getEmailQuota,
   listEmailPickerStudents,
   sendCustomEmail,
@@ -41,6 +46,7 @@ export default function CustomEmailComposer({ recentCampaigns }: Props) {
   const [buttonText, setButtonText] = useState("");
   const [buttonUrl, setButtonUrl] = useState("");
   const [mode, setMode] = useState<AudienceMode>("test");
+  const [segment, setSegment] = useState<AudienceSegment>("everyone");
   const [sendEmailChannel, setSendEmailChannel] = useState(true);
   const [sendNotifyChannel, setSendNotifyChannel] = useState(false);
   const [students, setStudents] = useState<EmailPickerStudent[] | null>(
@@ -158,8 +164,8 @@ export default function CustomEmailComposer({ recentCampaigns }: Props) {
     let allLabel = "كل الطلاب (لا يشمل الحسابات الموقوفة)";
     if (mode === "all") {
       try {
-        const a = await getBroadcastAudienceCount();
-        allLabel = `${a.count} حساب${a.teamCount > 0 ? ` (منهم ${a.teamCount} من حسابات الفريق)` : ""}، ولا يشمل الحسابات الموقوفة`;
+        const a = await getBroadcastAudienceCount(segment);
+        allLabel = `${AUDIENCE_SEGMENT_LABEL[segment]}: ${a.count} حساب${a.teamCount > 0 ? ` (منهم ${a.teamCount} من حسابات الفريق)` : ""}، ولا يشمل الحسابات الموقوفة`;
       } catch {
         /* نستخدم الصياغة العامة */
       }
@@ -186,6 +192,7 @@ export default function CustomEmailComposer({ recentCampaigns }: Props) {
         subject,
         body,
         audience: mode,
+        segment: mode === "all" ? segment : undefined,
         studentIds: mode === "selected" ? [...selected] : undefined,
         buttonText,
         buttonUrl,
@@ -350,11 +357,27 @@ export default function CustomEmailComposer({ recentCampaigns }: Props) {
                 {value === "test"
                   ? "تجربة: أرسله لإيميلي أنا فقط (أنصح بالبدء بها)"
                   : value === "all"
-                    ? "كل الطلاب"
+                    ? "مجموعة كاملة"
                     : "طلاب أحددهم بنفسي"}
               </span>
             </label>
           ))}
+
+          {mode === "all" ? (
+            <div className="pr-7">
+              <select
+              value={segment}
+              onChange={(event) => setSegment(toAudienceSegment(event.target.value))}
+              className="h-9 w-full max-w-xs rounded-lg border border-amber-200 bg-white px-2 text-[11px] font-bold text-[#07152E] outline-none focus:border-[#F7B548]"
+              >
+              {(Object.keys(AUDIENCE_SEGMENT_LABEL) as AudienceSegment[]).map((key) => (
+                <option key={key} value={key}>
+                  {AUDIENCE_SEGMENT_LABEL[key]}
+                </option>
+              ))}
+            </select>
+            </div>
+          ) : null}
 
           {mode === "selected" && (
             <div className="space-y-2 pt-1">

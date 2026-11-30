@@ -185,7 +185,7 @@ export default function StudentsTable({
       <div className="grid grid-cols-2 gap-2 border-b border-slate-200 bg-white p-4 sm:grid-cols-5 sm:px-6">
         {(
           [
-            ["all", "الكل", students.length],
+            ["all", "كل الحسابات", students.length],
             ["student", ACCOUNT_TYPE_LABEL.student, typeCounts.student],
             ["instructor", ACCOUNT_TYPE_LABEL.instructor, typeCounts.instructor],
             ["team", ACCOUNT_TYPE_LABEL.team, typeCounts.team],
@@ -230,7 +230,15 @@ export default function StudentsTable({
         </div>
 
         <div className="w-fit rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-black text-[#07152E]">
-          {filteredStudents.length} طالب
+          {/* العدد بدون الأدمن وفريق MM (نفس قاعدة إحصائيات المنصة) */}
+          {
+            filteredStudents.filter(
+              (student) =>
+                student.accountType === "student" ||
+                student.accountType === "instructor",
+            ).length
+          }{" "}
+          طالب
         </div>
       </div>
 

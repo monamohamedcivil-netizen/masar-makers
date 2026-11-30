@@ -2,6 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { egpFromSar, isEgyptResident } from "@/lib/pricing/student-currency";
 import { findChatCourse, isOneDayJourneyType, variantStageOf } from "@/lib/webchat/courses";
+import { isTrainerRole } from "@/lib/accounts/account-type";
+import { loadTrainerPricing, type TrainerPricing } from "@/lib/pricing/trainer-prices";
+import { computeTrainerPrice, trainerKey } from "@/lib/pricing/trainer-shared";
 
 /*
  * «السعر الأصلي» المقترح لطلب اشتراك، من أسعار الكورس في «قوائم الشات والأسعار»:
@@ -16,7 +19,12 @@ import { findChatCourse, isOneDayJourneyType, variantStageOf } from "@/lib/webch
  */
 
 export type CurrencyPrices = Record<string, number>;
-export type ListPriceSuggestion = { main: CurrencyPrices; advanced?: CurrencyPrices };
+export type ListPriceSuggestion = {
+  main: CurrencyPrices;
+  advanced?: CurrencyPrices;
+  /** حساب مدرب: سعر المدرب لكل عملة (نفس حساب الشات وجدول أسعار المدربين). */
+  trainer?: { main: CurrencyPrices; advanced?: CurrencyPrices };
+};
 
 type AnyRow = Record<string, any>;
 
@@ -84,7 +92,7 @@ export async function suggestListPrices(
   const userIds = [...new Set(enrollments.map((e) => e.user_id).filter(Boolean))] as string[];
   const [{ data: profiles }, { data: sarRate }] = await Promise.all([
     userIds.length
-      ? db.from("profiles").select("id,country,phone").in("id", userIds)
+      ? db.from("profiles").select("id,country,phone,role").in("id", userIds)
       : Promise.resolve({ data: [] as AnyRow[] }),
     db.from("finance_exchange_rates").select("rate_to_egp").eq("currency", "SAR").maybeSingle(),
   ]);
@@ -92,6 +100,38 @@ export async function suggestListPrices(
     ((profiles ?? []) as AnyRow[]).map((p) => [String(p.id), isEgyptResident(p.country, p.phone)]),
   );
   const rate = Number((sarRate as AnyRow | null)?.rate_to_egp);
+  const trainerUsers = new Set(
+    ((profiles ?? []) as AnyRow[]).filter((p) => isTrainerRole(p.role)).map((p) => String(p.id)),
+  );
+  const trainerPricing: TrainerPricing | null = trainerUsers.size ? await loadTrainerPricing(db) : null;
+  /** أسعار المدرب لصفوف كورس/مستوى (السعر الأصلي − النسبة، أو التعديل اليدوي). */
+  const trainerByCurrency = (
+    rows: AnyRow[],
+    kind: "course" | "oneday",
+    chatId: string,
+    variantId: string | null,
+    percentOnly = false,
+  ): CurrencyPrices => {
+    const out: CurrencyPrices = {};
+    if (!trainerPricing) return out;
+    for (const r of rows) {
+      const code = String(r.currency_code ?? "").toUpperCase();
+      const base = listPriceOf(r);
+      if (!code || base == null || out[code] != null) continue;
+      const override = trainerPricing.overrides.get(trainerKey(kind, chatId, variantId, code));
+      const calc = computeTrainerPrice(
+        base,
+        code,
+        override ? { discount_percent: override.discount_percent, price: percentOnly ? null : override.price } : null,
+        trainerPricing.percent,
+        r.egp_equiv_original,
+        code === "SAR" && Number.isFinite(rate) && rate > 0 ? rate : undefined,
+      );
+      out[code] = calc.price;
+      if (code === "SAR" && calc.egpPrice != null && out[EGP_EQUIV] == null) out[EGP_EQUIV] = calc.egpPrice;
+    }
+    return out;
+  };
   const forStudent = (userId: string | null | undefined, prices: CurrencyPrices): CurrencyPrices => {
     const out = { ...prices };
     delete out[EGP_EQUIV];
@@ -101,10 +141,22 @@ export async function suggestListPrices(
     else if (prices.SAR != null && Number.isFinite(rate) && rate > 0) out.EGP = egpFromSar(prices.SAR, rate);
     return out;
   };
-  const setFor = (e: EnrollmentForPricing, s: ListPriceSuggestion) =>
+  const setFor = (
+    e: EnrollmentForPricing,
+    s: ListPriceSuggestion,
+    trainer?: { main: CurrencyPrices; advanced?: CurrencyPrices },
+  ) =>
     out.set(e.id, {
       main: forStudent(e.user_id, s.main),
       ...(s.advanced ? { advanced: forStudent(e.user_id, s.advanced) } : {}),
+      ...(trainer && e.user_id && trainerUsers.has(String(e.user_id))
+        ? {
+            trainer: {
+              main: forStudent(e.user_id, trainer.main),
+              ...(trainer.advanced ? { advanced: forStudent(e.user_id, trainer.advanced) } : {}),
+            },
+          }
+        : {}),
     });
 
   const courseById = new Map(((courses ?? []) as AnyRow[]).map((c) => [String(c.id), c]));
@@ -125,7 +177,16 @@ export async function suggestListPrices(
       const lessonId = lessonIdFromActionKey(e.action_key);
       const special = lessonId ? rows.filter((r) => String(r.lesson_id ?? "").toLowerCase() === lessonId) : [];
       const general = rows.filter((r) => !r.lesson_id);
-      setFor(e, { main: { ...byCurrency(general), ...byCurrency(special) } });
+      setFor(
+        e,
+        { main: { ...byCurrency(general), ...byCurrency(special) } },
+        {
+          main: {
+            ...trainerByCurrency(general, "oneday", String(chat.id), null),
+            ...trainerByCurrency(special, "oneday", String(chat.id), null, true),
+          },
+        },
+      );
       continue;
     }
 
@@ -136,17 +197,33 @@ export async function suggestListPrices(
       const v = variantOf(stage);
       return v ? byCurrency(chatPrices.filter((r) => String(r.variant_id) === String(v.id))) : {};
     };
+    const trainerOfVariant = (stage: "fundamental" | "advanced" | "integrated") => {
+      const v = variantOf(stage);
+      return v
+        ? trainerByCurrency(chatPrices.filter((r) => String(r.variant_id) === String(v.id)), "course", String(chat.id), String(v.id))
+        : {};
+    };
     const isSplit = String(course.level ?? "").toLowerCase() === "split";
 
     if (journey === "fundamental" || journey === "fundamentals") {
-      setFor(e, { main: pricesOfVariant("fundamental") });
+      setFor(e, { main: pricesOfVariant("fundamental") }, { main: trainerOfVariant("fundamental") });
     } else if (journey === "advanced") {
-      setFor(e, { main: pricesOfVariant("advanced") });
+      setFor(e, { main: pricesOfVariant("advanced") }, { main: trainerOfVariant("advanced") });
     } else if (isSplit) {
-      setFor(e, { main: pricesOfVariant("fundamental"), advanced: pricesOfVariant("advanced") });
+      setFor(
+        e,
+        { main: pricesOfVariant("fundamental"), advanced: pricesOfVariant("advanced") },
+        { main: trainerOfVariant("fundamental"), advanced: trainerOfVariant("advanced") },
+      );
     } else {
-      const single = byCurrency(chatPrices.filter((r) => !r.variant_id));
-      setFor(e, { main: Object.keys(single).length ? single : pricesOfVariant("integrated") });
+      const singleRows = chatPrices.filter((r) => !r.variant_id);
+      const single = byCurrency(singleRows);
+      const hasSingle = Object.keys(single).length > 0;
+      setFor(
+        e,
+        { main: hasSingle ? single : pricesOfVariant("integrated") },
+        { main: hasSingle ? trainerByCurrency(singleRows, "course", String(chat.id), null) : trainerOfVariant("integrated") },
+      );
     }
   }
 

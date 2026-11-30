@@ -196,16 +196,24 @@ export default function PaymentsManager(props: Props) {
 
   // بحث سريع داخل الجدول (الاسم / الهاتف / البريد / الإصدار / الملاحظات).
   const [search, setSearch] = useState("");
+  // فلتر نوع الحساب (فريق MM والأدمن مستبعدون من المدفوعات أصلًا).
+  const [accountFilter, setAccountFilter] = useState<"all" | "student" | "instructor" | "none">("all");
   const visibleRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((p) =>
+    const byType =
+      accountFilter === "all"
+        ? rows
+        : rows.filter((p) =>
+            accountFilter === "none" ? !p.account_type : p.account_type === accountFilter,
+          );
+    if (!q) return byType;
+    return byType.filter((p) =>
       [p.student_name, p.certificate_name, p.phone, p.email, p.edition_code, p.notes]
         .join(" ")
         .toLowerCase()
         .includes(q),
     );
-  }, [rows, search]);
+  }, [rows, search, accountFilter]);
 
   const notRegistered = rows.filter((p) => p.account_status === "none").length;
 
@@ -371,6 +379,18 @@ export default function PaymentsManager(props: Props) {
                 />
               </div>
 
+              <select
+                value={accountFilter}
+                onChange={(e) => setAccountFilter(e.target.value as typeof accountFilter)}
+                className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold text-[#07152E] outline-none focus:border-[#F7B548]"
+                title="نوع الحساب"
+              >
+                <option value="all">كل أنواع الحسابات</option>
+                <option value="student">طالب</option>
+                <option value="instructor">مدرب</option>
+                <option value="none">بدون حساب على المنصة</option>
+              </select>
+
               {/* تنقل أفقي سريع بين أعمدة الجدول */}
               <div className="flex overflow-hidden rounded-lg border border-slate-200">
                 <button
@@ -410,6 +430,9 @@ export default function PaymentsManager(props: Props) {
                   <th className="whitespace-nowrap px-2 py-3 text-[11px] font-black text-slate-500">
                     في المنصة
                   </th>
+                  <th className="whitespace-nowrap px-2 py-3 text-[11px] font-black text-slate-500">
+                    نوع الحساب
+                  </th>
                   {columns.map((c) => (
                     <th
                       key={c.key}
@@ -429,7 +452,7 @@ export default function PaymentsManager(props: Props) {
                 {visibleRows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={columns.length + 3}
+                      colSpan={columns.length + 4}
                       className="p-10 text-center text-sm text-slate-400"
                     >
                       لا توجد اشتراكات هنا بعد.
@@ -465,6 +488,19 @@ export default function PaymentsManager(props: Props) {
                           >
                             🎁 مكافأة{p.reward_date ? ` · ${p.reward_date}` : ""}
                           </span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-1">
+                        {p.account_type === "instructor" ? (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800">
+                            مدرب
+                          </span>
+                        ) : p.account_type === "student" ? (
+                          <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-black text-sky-700">
+                            طالب
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold text-slate-400">—</span>
                         )}
                       </td>
                       {columns.map((c) => (

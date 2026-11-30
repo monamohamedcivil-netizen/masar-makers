@@ -40,7 +40,7 @@ async function requireAdmin() {
     .eq("id", user.id)
     .single();
 
-  if (profileError || profile?.role !== "admin") {
+  if (profileError || !["admin", "super_admin"].includes(String(profile?.role ?? ""))) {
     throw new Error("ليس لديك صلاحية لتنفيذ هذا الإجراء.");
   }
 

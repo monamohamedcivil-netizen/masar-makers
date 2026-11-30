@@ -17,6 +17,9 @@ interface EnrollmentPaymentDraftFormProps {
   /** «السعر الأصلي» from the course prices, per currency (filled in when empty; editable). */
   suggestedListPrice?: Record<string, number>;
   suggestedListPriceAdvanced?: Record<string, number>;
+  /** حساب مدرب: سعر المدرب لكل عملة (يُعرض بجوار السعر الأصلي). */
+  trainerPrice?: Record<string, number> | null;
+  trainerPriceAdvanced?: Record<string, number> | null;
 }
 
 const text = (v: unknown) =>
@@ -37,7 +40,11 @@ export default function EnrollmentPaymentDraftForm({
   currency = "EGP",
   suggestedListPrice = {},
   suggestedListPriceAdvanced = {},
+  trainerPrice = null,
+  trainerPriceAdvanced = null,
 }: EnrollmentPaymentDraftFormProps) {
+  const fmt = (v: number | undefined) =>
+    v == null ? "—" : new Intl.NumberFormat("en-US").format(v);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
@@ -92,6 +99,16 @@ export default function EnrollmentPaymentDraftForm({
         بيانات الدفع — تنتقل تلقائيًا إلى جدول المدفوعات والتقارير عند قبول الطلب
         {twoPrices ? " (صفان: الأساسيات + المتقدم)" : ""}
       </p>
+
+      {trainerPrice ? (
+        <p className="mb-2 rounded-lg bg-emerald-50 px-3 py-2 text-[11px] font-black text-emerald-800">
+          حساب مدرب — {twoPrices ? "الأساسيات: " : ""}السعر الأصلي {fmt(suggestedListPrice[currency])} · سعر المدرب{" "}
+          {fmt(trainerPrice[currency])} {currency}
+          {twoPrices && trainerPriceAdvanced
+            ? ` | المتقدم: السعر الأصلي ${fmt(suggestedListPriceAdvanced[currency])} · سعر المدرب ${fmt(trainerPriceAdvanced[currency])} ${currency}`
+            : ""}
+        </p>
+      ) : null}
 
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
         <Field label="الإصدار">

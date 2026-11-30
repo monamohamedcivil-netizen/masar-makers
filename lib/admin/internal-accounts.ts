@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/server";
  *
  * هذه الحسابات تعمل كأي طالب عادي بالكامل (تقييم، مشاريع، سحب شهري...)،
  * لكنها لا تُحتسب في أرقام لوحة التحكم (عدد الطلاب والاشتراكات).
+ * حسابات الأدمن والسوبر أدمن تُستبعد من الإحصائيات بنفس الطريقة.
  *
  * المصدر: profiles.is_internal («فريق MM» في جدول الطلاب بلوحة التحكم).
  * القائمة التالية احتياطية فقط إلى أن يُشغَّل ملف
@@ -21,14 +22,14 @@ export const INTERNAL_ACCOUNT_EMAILS: readonly string[] = [
 
 export type InternalAccounts = { ids: string[]; emails: string[] };
 
-/** حسابات فريق MM: المعرّفات والإيميلات (بأحرف صغيرة). */
+/** المستبعَدون من الإحصائيات: فريق MM + الأدمن + السوبر أدمن (معرّفات وإيميلات بأحرف صغيرة). */
 export async function getInternalAccounts(): Promise<InternalAccounts> {
   const admin = createAdminClient();
 
   const { data, error } = await admin
     .from("profiles")
     .select("id,email")
-    .eq("is_internal", true);
+    .or("is_internal.eq.true,role.in.(admin,super_admin)");
 
   if (!error) {
     return {
@@ -40,18 +41,25 @@ export async function getInternalAccounts(): Promise<InternalAccounts> {
   }
 
   // العمود غير موجود بعد: نفس السلوك القديم بالقائمة الثابتة.
-  const { data: fallback, error: fallbackError } = await admin
-    .from("profiles")
-    .select("id,email")
-    .in("email", [...INTERNAL_ACCOUNT_EMAILS]);
+  const [{ data: fallback, error: fallbackError }, { data: admins }] =
+    await Promise.all([
+      admin.from("profiles").select("id,email").in("email", [...INTERNAL_ACCOUNT_EMAILS]),
+      admin.from("profiles").select("id,email").in("role", ["admin", "super_admin"]),
+    ]);
 
   if (fallbackError) {
     console.error("Failed to load internal accounts:", fallbackError.message);
   }
 
+  const rows = [...(fallback ?? []), ...(admins ?? [])];
   return {
-    ids: (fallback ?? []).map((row) => String(row.id)),
-    emails: [...INTERNAL_ACCOUNT_EMAILS],
+    ids: [...new Set(rows.map((row) => String(row.id)))],
+    emails: [
+      ...new Set([
+        ...INTERNAL_ACCOUNT_EMAILS,
+        ...rows.map((row) => String(row.email ?? "").trim().toLowerCase()).filter(Boolean),
+      ]),
+    ],
   };
 }
 

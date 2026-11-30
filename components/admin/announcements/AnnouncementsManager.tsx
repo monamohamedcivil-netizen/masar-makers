@@ -43,6 +43,11 @@ import {
   broadcastAnnouncement,
   getBroadcastAudienceCount,
 } from "@/lib/admin/announcement-broadcast";
+import {
+  AUDIENCE_SEGMENT_LABEL,
+  toAudienceSegment,
+  type AudienceSegment,
+} from "@/lib/admin/audience-segments";
 
 type Props = {
   initialAnnouncements: PlatformAnnouncement[];
@@ -158,6 +163,10 @@ export default function AnnouncementsManager({
 
   const [form, setForm] =
     useState<FormState>(EMPTY_FORM);
+
+  // جمهور الإرسال: الطلاب فقط / الطلاب والمدربين / الجميع.
+  const [segment, setSegment] =
+    useState<AudienceSegment>("everyone");
 
   const [editingId, setEditingId] =
     useState<string | null>(null);
@@ -370,7 +379,7 @@ export default function AnnouncementsManager({
 
         try {
           const audience =
-            await getBroadcastAudienceCount();
+            await getBroadcastAudienceCount(segment);
 
           audienceCount = audience.count;
           teamCount = audience.teamCount;
@@ -433,6 +442,7 @@ export default function AnnouncementsManager({
             {
               notify: form.notifyStudents,
               email: form.emailStudents,
+              segment,
             },
           );
 
@@ -916,6 +926,21 @@ export default function AnnouncementsManager({
                 إرسال الإعلان للطلاب عند الحفظ
               </p>
 
+              <label className="block space-y-1">
+                <span className="text-[11px] font-bold text-slate-600">إلى من؟</span>
+              <select
+                value={segment}
+                onChange={(event) => setSegment(toAudienceSegment(event.target.value))}
+                className="h-9 w-full max-w-xs rounded-lg border border-amber-200 bg-white px-2 text-[11px] font-bold text-[#07152E] outline-none focus:border-[#F7B548]"
+              >
+                {(Object.keys(AUDIENCE_SEGMENT_LABEL) as AudienceSegment[]).map((key) => (
+                  <option key={key} value={key}>
+                    {AUDIENCE_SEGMENT_LABEL[key]}
+                  </option>
+                ))}
+              </select>
+              </label>
+
               <label className="flex cursor-pointer items-center gap-3">
                 <input
                   type="checkbox"
@@ -930,7 +955,7 @@ export default function AnnouncementsManager({
                   className="h-4 w-4 accent-[#F7B548]"
                 />
                 <span className="text-[11px] font-bold text-[#07152E]">
-                  إشعار داخل المنصة لكل الطلاب
+                  إشعار داخل المنصة للجمهور المختار
                 </span>
               </label>
 
@@ -948,7 +973,7 @@ export default function AnnouncementsManager({
                   className="h-4 w-4 accent-[#F7B548]"
                 />
                 <span className="text-[11px] font-bold text-[#07152E]">
-                  إيميل بتصميم Masar Makers لكل الطلاب
+                  إيميل بتصميم Masar Makers للجمهور المختار
                 </span>
               </label>
 

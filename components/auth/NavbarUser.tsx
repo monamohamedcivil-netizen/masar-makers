@@ -112,10 +112,8 @@ export default function NavbarUser({
         return;
       }
 
-      const metadataRole =
-        typeof user.user_metadata?.role === "string"
-          ? user.user_metadata.role
-          : null;
+      // الدور من جدول profiles فقط (بيانات الحساب user_metadata يغيّرها المستخدم نفسه).
+      const metadataRole = null;
 
       try {
         const supabase = createClient();
@@ -152,7 +150,7 @@ export default function NavbarUser({
     return () => {
       cancelled = true;
     };
-  }, [user?.id, user?.user_metadata?.role]);
+  }, [user?.id]);
 
   if (loading) {
     return (
@@ -209,7 +207,9 @@ export default function NavbarUser({
         .filter(Boolean)
         .join(" ")
     : `${firstLetter}${secondLetter}`.toUpperCase();
-  const isAdmin = String(role ?? "").toLowerCase() === "admin";
+  const isAdmin = ["admin", "super_admin"].includes(
+    String(role ?? "").toLowerCase(),
+  );
   // حساب مدرب: نفس صلاحيات الطالب، ويظهر في قائمته أنه «مدرب».
   const isTrainer = String(role ?? "").toLowerCase() === "instructor";
 

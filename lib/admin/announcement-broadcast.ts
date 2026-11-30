@@ -13,6 +13,7 @@ import {
   loadAudience,
   rankByActivity,
 } from "@/lib/admin/student-audience";
+import { toAudienceSegment } from "@/lib/admin/audience-segments";
 
 /*
  * إرسال إعلان لكل الطلاب:
@@ -28,7 +29,7 @@ type BroadcastResult = {
   message: string;
 };
 
-export async function getBroadcastAudienceCount(): Promise<{
+export async function getBroadcastAudienceCount(segment?: string): Promise<{
   count: number;
   teamCount: number;
   emailCap: number;
@@ -36,7 +37,7 @@ export async function getBroadcastAudienceCount(): Promise<{
 }> {
   await requireAdmin();
 
-  const audience = await loadAudience();
+  const audience = await loadAudience(toAudienceSegment(segment));
   const quota = await getRemainingDailyEmails(createAdminClient());
 
   const team = new Set((await getInternalAccounts()).emails);
@@ -66,7 +67,7 @@ function notificationActionUrl(href: string | null) {
 
 export async function broadcastAnnouncement(
   announcementId: string,
-  options: { notify: boolean; email: boolean },
+  options: { notify: boolean; email: boolean; segment?: string },
 ): Promise<BroadcastResult> {
   try {
     await requireAdmin();
@@ -94,7 +95,7 @@ export async function broadcastAnnouncement(
       };
     }
 
-    const audience = await loadAudience();
+    const audience = await loadAudience(toAudienceSegment(options.segment));
 
     if (audience.length === 0) {
       return { success: false, message: "لا يوجد طلاب لإرسال الإعلان إليهم." };
