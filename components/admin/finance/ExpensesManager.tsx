@@ -200,7 +200,23 @@ export default function ExpensesManager({
     key: string,
     value: string | number | boolean | null,
   ) => {
-    if (!r.service_id) return save(r.id, key, value);
+    if (!r.service_id) {
+      // عدد مرات الصرف لمصروف عادي: نحدّث تاريخ النهاية معه.
+      if (key === "months_count" && r.start_month) {
+        const n = Math.max(1, Math.floor(Number(value) || 1));
+        const result = await saveExpense(r.id, {
+          months_count: n,
+          end_month: chargeDate(r.start_month, n - 1, r.billing_period),
+        });
+        if (!result.success) {
+          flash(result.message || "تعذر الحفظ");
+          return false;
+        }
+        router.refresh();
+        return true;
+      }
+      return save(r.id, key, value);
+    }
 
     let patch: Record<string, unknown>;
     if (key === "months_count") {
@@ -222,6 +238,33 @@ export default function ExpensesManager({
     }
 
     const result = await saveService(r.service_id, patch);
+    if (!result.success) {
+      flash(result.message || "تعذر الحفظ");
+      return false;
+    }
+    router.refresh();
+    return true;
+  };
+
+  // تاريخ نهاية الصرف (للمتوقف): يحسب عدد مرات الصرف من البداية حتى هذا التاريخ.
+  const saveEndDate = async (
+    r: FinanceExpense,
+    value: string | number | boolean | null,
+  ) => {
+    const end = typeof value === "string" ? value.slice(0, 10) : "";
+    if (!end || !r.start_month) {
+      flash("حددي تاريخ البداية أولًا ثم تاريخ النهاية.");
+      return false;
+    }
+    if (end < r.start_month) {
+      flash("تاريخ النهاية لازم يكون بعد تاريخ البداية.");
+      return false;
+    }
+    let n = 0;
+    while (n < 5000 && chargeDate(r.start_month, n, r.billing_period) <= end) n++;
+    const result = r.service_id
+      ? await saveService(r.service_id, { is_running: false, stopped_on: end })
+      : await saveExpense(r.id, { months_count: Math.max(1, n), end_month: end });
     if (!result.success) {
       flash(result.message || "تعذر الحفظ");
       return false;
@@ -494,9 +537,16 @@ export default function ExpensesManager({
                           />
                       </td>
                       <td className="px-1 py-1">
-                        {r.is_running
-                          ? ro("مستمر حتى اليوم")
-                          : ro(r.end_month ?? "متوقف")}
+                        {r.is_running ? (
+                          ro("مستمر حتى اليوم")
+                        ) : (
+                          <EditableCell
+                            value={r.end_month}
+                            type="date"
+                            width={130}
+                            onSave={(v) => saveEndDate(r, v)}
+                          />
+                        )}
                       </td>
                       <td className="px-1 py-1">
                         {r.is_running ? (
