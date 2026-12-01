@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, Plus } from "lucide-react";
 
 import {
+  applyOfferPercentToAll,
   createPriceOffer,
   saveOfferMeta,
   savePriceCell,
@@ -63,7 +64,8 @@ function toLocalInput(v: string | null) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-const SAR_PER_USD = 3.75;
+/** الافتراضي لو لم يُكتب «1 دولار = كم ريال» في أسعار الصرف بالمدفوعات. */
+const DEFAULT_SAR_PER_USD = 3.75;
 
 const field =
   "h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold text-[#07152E] outline-none focus:border-[#F7B548]";
@@ -135,6 +137,8 @@ export default function PriceTable({ data, kind: initialKind, kindSwitch = false
   const [newName, setNewName] = useState("");
   const [copyPrices, setCopyPrices] = useState(true);
   const [busy, setBusy] = useState(false);
+  // سعر التحويل بين الريال والدولار (من أسعار الصرف في المدفوعات).
+  const SAR_PER_USD = (data.rates?.USD_SAR ?? 0) > 0 ? data.rates.USD_SAR : DEFAULT_SAR_PER_USD;
   // «أسعار الطلاب» (العروض) أو «أسعار المدربين».
   const [audience, setAudience] = useState<"regular" | "trainer">("regular");
   const [trainerPercent, setTrainerPercent] = useState<number>(data.trainer?.percent ?? DEFAULT_TRAINER_PERCENT);
@@ -278,6 +282,27 @@ export default function PriceTable({ data, kind: initialKind, kindSwitch = false
     flash("تم حفظ بيانات العرض");
   };
 
+  // نسبة الخصم لكل الكورسات في هذا العرض (نفس «الخصم %» في جدول العروض بالمدفوعات).
+  const applyPercentAll = async (value: string) => {
+    if (!view) return;
+    const pct = Number(value);
+    if (value.trim() === "" || !Number.isFinite(pct) || pct < 0 || pct > 100) {
+      return flash("اكتبي نسبة من 0 إلى 100", true);
+    }
+    if (pct === view.discount_percent) return;
+    const ok = window.confirm(
+      `تطبيق خصم ${pct}% على كل الكورسات ورحلات اليوم الواحد في «${view.name}» (كل العملات)؟\nسيتم استبدال أسعار العرض المكتوبة يدويًا، وبعدها يمكنك تعديل أي كورس من الجدول.`,
+    );
+    if (!ok) return;
+    setBusy(true);
+    const result = await applyOfferPercentToAll({ offerId: view.id, percent: pct });
+    setBusy(false);
+    if (!result.success || !result.data) return flash(result.message || "تعذر التطبيق", true);
+    for (const r of result.data.rows) upsertLocal(r);
+    setOffers((prev) => prev.map((o) => (o.id === view.id ? { ...o, discount_percent: pct } : o)));
+    flash(`تم تطبيق ${pct}% على ${result.data.updated} سعر${view.id === activeId ? " وتحديث الشات والمنصة" : ""}`);
+  };
+
   const addOffer = async () => {
     setBusy(true);
     const result = await createPriceOffer({ name: newName, copyFromOfferId: copyPrices ? viewId : null });
@@ -417,7 +442,7 @@ export default function PriceTable({ data, kind: initialKind, kindSwitch = false
         ) : null}
 
         {view ? (
-          <div className="mt-3 grid gap-2 border-t border-slate-100 pt-3 md:grid-cols-2 xl:grid-cols-4">
+          <div className="mt-3 grid gap-2 border-t border-slate-100 pt-3 md:grid-cols-2 xl:grid-cols-5">
             <label className="block">
               <span className="mb-1 block text-[11px] font-black text-slate-500">اسم العرض</span>
               <input
@@ -445,6 +470,20 @@ export default function PriceTable({ data, kind: initialKind, kindSwitch = false
                 defaultValue={toLocalInput(view.starts_at)}
                 onBlur={(e) => e.currentTarget.value !== toLocalInput(view.starts_at) && void saveMeta({ starts_at: e.currentTarget.value || null })}
                 className={`${field} w-full`}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-black text-[#9A6711]">نسبة الخصم لكل الكورسات %</span>
+              <input
+                key={view.id + "p" + view.discount_percent}
+                type="number"
+                min={0}
+                max={100}
+                defaultValue={view.discount_percent}
+                disabled={busy}
+                onBlur={(e) => void applyPercentAll(e.currentTarget.value)}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                className={`${field} w-full border-[#F7B548] bg-[#FFF7E3]`}
               />
             </label>
             <label className="block">
