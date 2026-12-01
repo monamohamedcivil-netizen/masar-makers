@@ -469,6 +469,7 @@ export async function getFinanceData(): Promise<FinanceData> {
       is_running: base.running,
       service_id: service ? service.id : null,
       service_name: service ? service.name : null,
+      by_month: totals.byMonth,
     };
   });
 
