@@ -21,14 +21,16 @@ import {
   updatePayment,
 } from "@/lib/actions/admin/finance";
 import type { FinanceData } from "@/lib/finance/queries";
+import { saveOfferMeta } from "@/lib/actions/admin/price-table";
+import { computeOfferPerformance, riyadhDate } from "./offer-performance";
 import {
   JOURNEY_KIND_LABELS,
   PAYMENT_STATUS_LABELS,
   stageOfPayment,
+  type FinanceExpense,
   type FinanceOffer,
   type FinanceOtherIncome,
   type FinancePayment,
-  type FinancePriceItem,
   type FinanceRates,
 } from "@/lib/finance/shared";
 
@@ -109,13 +111,15 @@ const COLUMNS: Col[] = [
 type Props = Pick<
   FinanceData,
   "paths" | "payments" | "offers" | "priceItems" | "rates" | "otherIncome"
->;
+> & {
+  /** لحساب مصروفات الإعلانات خلال فترة كل عرض. */
+  expenses?: FinanceExpense[];
+};
 
 export default function PaymentsManager(props: Props) {
   const [payments, setPayments] = useState<FinancePayment[]>(props.payments);
   const [income, setIncome] = useState<FinanceOtherIncome[]>(props.otherIncome);
   const [offers, setOffers] = useState<FinanceOffer[]>(props.offers);
-  const [priceItems, setPriceItems] = useState<FinancePriceItem[]>(props.priceItems);
   const [rates, setRates] = useState<FinanceRates>(props.rates);
 
   const [tab, setTab] = useState<string>(props.paths[0]?.id ?? "other");
@@ -570,7 +574,7 @@ export default function PaymentsManager(props: Props) {
           className="flex w-full items-center justify-between p-4 text-right"
         >
           <span className="text-sm font-black text-[#07152E]">
-            قائمة الأسعار والعروض وأسعار الصرف (قابلة للتعديل)
+            العروض وأداؤها وأسعار الصرف (قابلة للتعديل)
           </span>
           <ChevronDown
             className={`h-5 w-5 text-slate-400 transition ${showPricing ? "rotate-180" : ""}`}
@@ -581,8 +585,8 @@ export default function PaymentsManager(props: Props) {
           <PricingPanel
             offers={offers}
             setOffers={setOffers}
-            priceItems={priceItems}
-            setPriceItems={setPriceItems}
+            payments={payments}
+            expenses={props.expenses ?? []}
             rates={rates}
             setRates={setRates}
             flash={flash}
@@ -806,16 +810,16 @@ function OtherIncomeTable({
 function PricingPanel({
   offers,
   setOffers,
-  priceItems,
-  setPriceItems,
+  payments,
+  expenses,
   rates,
   setRates,
   flash,
 }: {
   offers: FinanceOffer[];
   setOffers: React.Dispatch<React.SetStateAction<FinanceOffer[]>>;
-  priceItems: FinancePriceItem[];
-  setPriceItems: React.Dispatch<React.SetStateAction<FinancePriceItem[]>>;
+  payments: FinancePayment[];
+  expenses: FinanceExpense[];
   rates: FinanceRates;
   setRates: React.Dispatch<React.SetStateAction<FinanceRates>>;
   flash: (m: string) => void;
@@ -837,6 +841,31 @@ function PricingPanel({
     setOffers((prev) => prev.map((x) => (x.id === o.id ? next : x)));
     return true;
   };
+
+  // تواريخ العرض = نفس تواريخ العرض في جدول الأسعار (تُحفظ بتوقيت السعودية).
+  const saveOfferDate = async (
+    o: FinanceOffer,
+    key: "starts_at" | "ends_at",
+    value: string | number | boolean | null,
+  ) => {
+    const day = typeof value === "string" ? value.slice(0, 10) : "";
+    const iso = day ? `${day}T${key === "starts_at" ? "00:00:00" : "23:59:00"}+03:00` : null;
+    const result = await saveOfferMeta(
+      key === "starts_at" ? { id: o.id, starts_at: iso } : { id: o.id, ends_at: iso },
+    );
+    if (!result.success) {
+      flash(result.message || "تعذر الحفظ");
+      return false;
+    }
+    setOffers((prev) => prev.map((x) => (x.id === o.id ? { ...x, [key]: iso } : x)));
+    return true;
+  };
+
+  const performance = useMemo(
+    () => computeOfferPerformance(offers, payments, expenses),
+    [offers, payments, expenses],
+  );
+  const money = (n: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(n);
 
   const addOffer = async () => {
     const result = await saveOffer({ name: "عرض جديد", discount_percent: 0 });
@@ -871,29 +900,52 @@ function PricingPanel({
   };
 
   return (
-    <div className="grid gap-6 border-t border-slate-200 p-4 xl:grid-cols-2">
+    <div className="border-t border-slate-200 p-4">
       {/* العروض */}
       <div>
-        <div className="mb-2 flex items-center justify-between">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-black text-[#07152E]">العروض والخصومات</h3>
-          <button
-            type="button"
-            onClick={addOffer}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-bold"
-          >
-            <Plus className="h-3.5 w-3.5" /> عرض جديد
-          </button>
+          <div className="flex items-center gap-2">
+            <a
+              href="/admin/prices"
+              className="inline-flex h-8 items-center rounded-lg bg-[#07152E] px-3 text-xs font-black text-white hover:bg-[#F7B548] hover:text-[#07152E]"
+            >
+              فتح جدول الأسعار
+            </a>
+            <button
+              type="button"
+              onClick={addOffer}
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-slate-100 px-2.5 text-xs font-bold"
+            >
+              <Plus className="h-3.5 w-3.5" /> عرض جديد
+            </button>
+          </div>
         </div>
-        <table className="w-full text-right">
+        <p className="mb-2 text-[11px] font-bold text-slate-400">
+          الأرقام محسوبة لفترة كل عرض (من تاريخ البداية للنهاية): الدخل من الدفعات المسجّلة، ومصروفات الإعلانات = نصيب أيام العرض
+          من مصروف الإعلانات المدفوعة في كل شهر. الترتيب حسب الربح. تواريخ العرض هي نفسها في جدول الأسعار.
+        </p>
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[1100px] text-right">
           <thead>
             <tr className="border-b border-slate-200 text-[11px] font-black text-slate-500">
               <th className="px-1 py-2">اسم العرض</th>
               <th className="px-1 py-2">الخصم %</th>
+              <th className="px-1 py-2">بداية العرض</th>
+              <th className="px-1 py-2">نهاية العرض</th>
+              <th className="px-1 py-2 text-center">المشتركون</th>
+              <th className="px-1 py-2 text-center">الكورسات</th>
+              <th className="px-1 py-2 text-center">الدخل (جنيه)</th>
+              <th className="px-1 py-2 text-center">الإعلانات المدفوعة (جنيه)</th>
+              <th className="px-1 py-2 text-center">الربح (جنيه)</th>
+              <th className="px-1 py-2 text-center">الترتيب</th>
               <th />
             </tr>
           </thead>
           <tbody>
-            {offers.map((o) => (
+            {offers.map((o) => {
+              const perf = performance.get(o.id);
+              return (
               <tr key={o.id} className="border-b border-slate-100">
                 <td className="px-1 py-1">
                   <EditableCell
@@ -910,15 +962,57 @@ function PricingPanel({
                     onSave={(v) => saveOfferField(o, { discount_percent: Number(v ?? 0) })}
                   />
                 </td>
+                <td className="px-1 py-1">
+                  <EditableCell
+                    value={riyadhDate(o.starts_at)}
+                    type="date"
+                    width={130}
+                    onSave={(v) => saveOfferDate(o, "starts_at", v)}
+                  />
+                </td>
+                <td className="px-1 py-1">
+                  <EditableCell
+                    value={riyadhDate(o.ends_at)}
+                    type="date"
+                    width={130}
+                    onSave={(v) => saveOfferDate(o, "ends_at", v)}
+                  />
+                </td>
+                <td className="px-1 py-1 text-center text-xs font-bold tabular-nums">{perf ? perf.students : ""}</td>
+                <td className="px-1 py-1 text-center text-xs font-bold tabular-nums">{perf ? perf.courses : ""}</td>
+                <td className="px-1 py-1 text-center text-xs font-bold tabular-nums">{perf ? money(perf.income) : ""}</td>
+                <td className="px-1 py-1 text-center text-xs font-bold tabular-nums text-rose-700">
+                  {perf ? money(perf.adSpend) : ""}
+                </td>
+                <td
+                  className={`px-1 py-1 text-center text-xs font-black tabular-nums ${
+                    perf ? (perf.profit >= 0 ? "text-emerald-700" : "text-red-600") : ""
+                  }`}
+                >
+                  {perf ? money(perf.profit) : ""}
+                </td>
+                <td className="px-1 py-1 text-center">
+                  {perf?.rank ? (
+                    <span
+                      className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[11px] font-black ${
+                        perf.rank === 1 ? "bg-[#F7B548] text-[#07152E]" : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {perf.rank}
+                    </span>
+                  ) : null}
+                </td>
                 <td className="px-1">
                   <button type="button" onClick={() => removeOffer(o.id)} className="text-slate-300 hover:text-red-600">
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
+        </div>
 
         <h3 className="mb-2 mt-6 text-sm font-black text-[#07152E]">أسعار الصرف (مقابل الجنيه)</h3>
         <div className="flex gap-4">
@@ -937,22 +1031,6 @@ function PricingPanel({
         </div>
       </div>
 
-      {/* جدول الأسعار الموحّد */}
-      <div>
-        <h3 className="mb-2 text-sm font-black text-[#07152E]">أسعار الكورسات والعروض</h3>
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs font-bold leading-6 text-slate-600">
-          أسعار الكورسات وأسعارها بعد العروض تُعدَّل الآن من مكان واحد فقط: صفحة «جدول الأسعار».
-          أي تعديل هناك ينتقل تلقائيًا للشات والمدفوعات وباقي الجداول.
-          <div className="mt-3">
-            <a
-              href="/admin/prices"
-              className="inline-flex h-9 items-center rounded-lg bg-[#07152E] px-4 text-xs font-black text-white hover:bg-[#F7B548] hover:text-[#07152E]"
-            >
-              فتح جدول الأسعار
-            </a>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
