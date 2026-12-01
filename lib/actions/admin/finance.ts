@@ -481,6 +481,31 @@ export async function saveExchangeRate(
   }
 }
 
+/**
+ * سعر التحويل بين الدولار والريال (1 دولار = كم ريال). يُحفظ كصف «USD_SAR»
+ * في finance_exchange_rates، ويُستخدم لتحويل أسعار الريال ↔ الدولار (مثل جدول الأسعار).
+ */
+export async function saveUsdSarRate(rate: number): Promise<FinanceActionResult> {
+  try {
+    await requireAdmin();
+    const value = asNumber(rate);
+    if (!(value > 0)) throw new Error("قيمة السعر غير صحيحة");
+    const { error } = await createAdminClient()
+      .from("finance_exchange_rates")
+      .upsert({
+        currency: "USD_SAR",
+        rate_to_egp: value,
+        updated_at: new Date().toISOString(),
+      });
+    if (error) throw new Error(error.message);
+    refresh();
+    revalidatePath("/admin/prices");
+    return { success: true };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
 /* ============================ المصروفات ============================ */
 
 const CATEGORIES: ExpenseCategory[] = ["ads", "platform", "other"];

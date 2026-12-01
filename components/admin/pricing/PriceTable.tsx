@@ -64,7 +64,8 @@ function toLocalInput(v: string | null) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-const SAR_PER_USD = 3.75;
+/** الافتراضي لو لم يُكتب «1 دولار = كم ريال» في أسعار الصرف بالمدفوعات. */
+const DEFAULT_SAR_PER_USD = 3.75;
 
 const field =
   "h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold text-[#07152E] outline-none focus:border-[#F7B548]";
@@ -136,6 +137,8 @@ export default function PriceTable({ data, kind: initialKind, kindSwitch = false
   const [newName, setNewName] = useState("");
   const [copyPrices, setCopyPrices] = useState(true);
   const [busy, setBusy] = useState(false);
+  // سعر التحويل بين الريال والدولار (من أسعار الصرف في المدفوعات).
+  const SAR_PER_USD = (data.rates?.USD_SAR ?? 0) > 0 ? data.rates.USD_SAR : DEFAULT_SAR_PER_USD;
   // «أسعار الطلاب» (العروض) أو «أسعار المدربين».
   const [audience, setAudience] = useState<"regular" | "trainer">("regular");
   const [trainerPercent, setTrainerPercent] = useState<number>(data.trainer?.percent ?? DEFAULT_TRAINER_PERCENT);

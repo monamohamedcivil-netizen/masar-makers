@@ -16,6 +16,7 @@ import {
   deleteOtherIncome,
   deletePayment,
   saveExchangeRate,
+  saveUsdSarRate,
   saveOffer,
   saveOtherIncome,
   updatePayment,
@@ -920,6 +921,23 @@ function PricingPanel({
     return true;
   };
 
+  const saveSarPerUsd = async (value: number | string | boolean | null) => {
+    const result = await saveUsdSarRate(Number(value));
+    if (!result.success) {
+      flash(result.message || "تعذر الحفظ");
+      return false;
+    }
+    setRates((prev) => ({ ...prev, USD_SAR: Number(value) }));
+    return true;
+  };
+
+  const usdEgp = rates.USD || 0;
+  const sarEgp = rates.SAR || 0;
+  const sarPerUsd = rates.USD_SAR > 0 ? rates.USD_SAR : 3.75;
+  const impliedSarPerUsd = usdEgp > 0 && sarEgp > 0 ? usdEgp / sarEgp : 0;
+  const rateMismatch =
+    impliedSarPerUsd > 0 && Math.abs(impliedSarPerUsd - sarPerUsd) / sarPerUsd > 0.02;
+
   return (
     <div className="border-t border-slate-200 p-4">
       {/* العروض */}
@@ -946,9 +964,10 @@ function PricingPanel({
           الأرقام محسوبة لفترة كل عرض (من تاريخ البداية للنهاية): الدخل من الدفعات المسجّلة، ومصروفات الإعلانات = نصيب أيام العرض
           من مصروف الإعلانات المدفوعة في كل شهر. الترتيب حسب الربح. تواريخ العرض هي نفسها في جدول الأسعار.
         </p>
-        <div className="overflow-x-auto">
+        {/* ارتفاع محدود + رأس ثابت: أسماء الأعمدة تظهر أثناء النزول في الجدول */}
+        <div className="max-h-[70vh] overflow-auto rounded-xl border border-slate-100">
         <table className="w-full min-w-[1100px] text-right">
-          <thead>
+          <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_rgba(15,23,42,0.08)]">
             <tr className="border-b border-slate-200 text-[11px] font-black text-slate-500">
               <th className="px-1 py-2">اسم العرض</th>
               <th className="px-1 py-2">الخصم %</th>
@@ -1035,21 +1054,37 @@ function PricingPanel({
         </table>
         </div>
 
-        <h3 className="mb-2 mt-6 text-sm font-black text-[#07152E]">أسعار الصرف (مقابل الجنيه)</h3>
-        <div className="flex gap-4">
-          {(["USD", "SAR"] as const).map((c) => (
-            <label key={c} className="flex items-center gap-2 text-xs font-bold text-slate-600">
-              1 {c === "USD" ? "دولار" : "ريال"} =
-              <EditableCell
-                value={rates[c]}
-                type="number"
-                width={80}
-                onSave={(v) => saveRate(c, v)}
-              />
-              جنيه
-            </label>
+        <h3 className="mb-2 mt-6 text-sm font-black text-[#07152E]">أسعار الصرف</h3>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {(
+            [
+              { key: "USD", from: "1 دولار", to: "جنيه", value: rates.USD, save: (v: number | string | boolean | null) => saveRate("USD", v) },
+              { key: "SAR", from: "1 ريال", to: "جنيه", value: rates.SAR, save: (v: number | string | boolean | null) => saveRate("SAR", v) },
+              { key: "USD_SAR", from: "1 دولار", to: "ريال", value: sarPerUsd, save: saveSarPerUsd },
+            ] as const
+          ).map((r) => (
+            <div key={r.key} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div className="flex items-center gap-2 text-xs font-black text-[#07152E]">
+                <span>{r.from} =</span>
+                <EditableCell value={r.value} type="number" width={80} onSave={r.save} />
+                <span>{r.to}</span>
+              </div>
+              <p className="mt-1 text-[10px] font-bold text-slate-400">
+                {r.key === "USD"
+                  ? `يُستخدم لتحويل أي مبلغ بالدولار إلى الجنيه (1 جنيه = ${usdEgp ? (1 / usdEgp).toFixed(4) : "—"} دولار)`
+                  : r.key === "SAR"
+                    ? `يُستخدم لتحويل أي مبلغ بالريال إلى الجنيه (1 جنيه = ${sarEgp ? (1 / sarEgp).toFixed(4) : "—"} ريال)`
+                    : `يُستخدم للتحويل بين الريال والدولار، مثل أسعار الدولار في جدول الأسعار (1 ريال = ${(1 / sarPerUsd).toFixed(4)} دولار)`}
+              </p>
+            </div>
           ))}
         </div>
+        {rateMismatch ? (
+          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-800">
+            تنبيه: حسب أسعار الجنيه، 1 دولار = {impliedSarPerUsd.toFixed(2)} ريال، بينما سعر الدولار/الريال المكتوب {sarPerUsd}.
+            لو عايزة الثلاثة متطابقين عدّلي أحد الأسعار.
+          </p>
+        ) : null}
       </div>
 
     </div>
