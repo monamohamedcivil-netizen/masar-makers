@@ -857,7 +857,8 @@ export async function prepareMonthlyDrawParticipants(
         profile.role ?? "",
       ).toLowerCase();
 
-      return !["admin", "super_admin"].includes(role);
+      // الأدمن والسوبر أدمن والمدربون لا يدخلون السحب (فريق MM يدخل مثل الطلاب).
+      return !["admin", "super_admin", "instructor"].includes(role);
     },
   );
 
