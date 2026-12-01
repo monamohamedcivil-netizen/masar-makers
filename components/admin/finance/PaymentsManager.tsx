@@ -21,7 +21,7 @@ import {
   updatePayment,
 } from "@/lib/actions/admin/finance";
 import type { FinanceData } from "@/lib/finance/queries";
-import { saveOfferMeta } from "@/lib/actions/admin/price-table";
+import { applyOfferPercentToAll, saveOfferMeta } from "@/lib/actions/admin/price-table";
 import { computeOfferPerformance, riyadhDate } from "./offer-performance";
 import {
   JOURNEY_KIND_LABELS,
@@ -842,6 +842,27 @@ function PricingPanel({
     return true;
   };
 
+  // «الخصم %» = نسبة العرض لكل الكورسات في جدول الأسعار: تُطبَّق على كل أسعار العرض.
+  const saveOfferPercent = async (o: FinanceOffer, value: string | number | boolean | null) => {
+    const pct = Number(value ?? 0);
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+      flash("اكتبي نسبة من 0 إلى 100");
+      return false;
+    }
+    if (pct === o.discount_percent) return true;
+    const ok = window.confirm(
+      `تطبيق خصم ${pct}% على كل أسعار «${o.name}» في جدول الأسعار؟\nسيتم استبدال أسعار العرض المكتوبة يدويًا.`,
+    );
+    if (!ok) return false;
+    const result = await applyOfferPercentToAll({ offerId: o.id, percent: pct });
+    if (!result.success) {
+      flash(result.message || "تعذر الحفظ");
+      return false;
+    }
+    setOffers((prev) => prev.map((x) => (x.id === o.id ? { ...x, discount_percent: pct } : x)));
+    return true;
+  };
+
   // تواريخ العرض = نفس تواريخ العرض في جدول الأسعار (تُحفظ بتوقيت السعودية).
   const saveOfferDate = async (
     o: FinanceOffer,
@@ -959,7 +980,7 @@ function PricingPanel({
                     value={o.discount_percent}
                     type="number"
                     width={70}
-                    onSave={(v) => saveOfferField(o, { discount_percent: Number(v ?? 0) })}
+                    onSave={(v) => saveOfferPercent(o, v)}
                   />
                 </td>
                 <td className="px-1 py-1">
