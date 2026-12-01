@@ -1021,8 +1021,20 @@ function PricingPanel({
                 <td className="px-1 py-1 text-center text-xs font-bold tabular-nums">{perf ? perf.students : ""}</td>
                 <td className="px-1 py-1 text-center text-xs font-bold tabular-nums">{perf ? perf.courses : ""}</td>
                 <td className="px-1 py-1 text-center text-xs font-bold tabular-nums">{perf ? money(perf.income) : ""}</td>
-                <td className="px-1 py-1 text-center text-xs font-bold tabular-nums text-rose-700">
+                <td
+                  className="px-1 py-1 text-center text-xs font-bold tabular-nums text-rose-700"
+                  title={
+                    perf?.adItems.length
+                      ? perf.adItems.map((a) => `${a.payee}: ${money(a.egp)}`).join("\n")
+                      : undefined
+                  }
+                >
                   {perf ? money(perf.adSpend) : ""}
+                  {perf?.adItems.length ? (
+                    <span className="block text-[10px] font-semibold text-slate-400">
+                      {perf.adItems.length} إعلان
+                    </span>
+                  ) : null}
                 </td>
                 <td
                   className={`px-1 py-1 text-center text-xs font-black tabular-nums ${

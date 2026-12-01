@@ -9,6 +9,8 @@ export type OfferPerformance = {
   courses: number;
   income: number;
   adSpend: number;
+  /** سطور الإعلانات من جدول المصروفات التي دخلت في فترة العرض ومبلغ كل منها. */
+  adItems: Array<{ payee: string; egp: number }>;
   profit: number;
   rank: number | null;
 };
@@ -69,16 +71,23 @@ export function computeOfferPerformance(
     // الإعلانات المدفوعة: المصروف اليومي يُحسب بأيامه الفعلية داخل فترة العرض،
     // والمصروف الشهري/السنوي بنصيب أيام العرض من مصروف الشهر.
     let adSpend = 0;
+    const adItems: Array<{ payee: string; egp: number }> = [];
     for (const e of ads) {
+      let part = 0;
       if (e.by_day) {
+        // نفس أيام ومبالغ سطر المصروف في جدول المصروفات (لو السطر كله داخل الفترة = إجماليه بالظبط).
         for (const [day, v] of Object.entries(e.by_day)) {
-          if (day >= start && day <= end) adSpend += v;
+          if (day >= start && day <= end) part += v;
         }
-        continue;
+      } else {
+        for (const [mk, v] of Object.entries(e.by_month ?? {})) {
+          const days = overlapDays(mk, start, end);
+          if (days > 0) part += (v * days) / daysInMonth(mk);
+        }
       }
-      for (const [mk, v] of Object.entries(e.by_month ?? {})) {
-        const days = overlapDays(mk, start, end);
-        if (days > 0) adSpend += (v * days) / daysInMonth(mk);
+      if (part > 0) {
+        adSpend += part;
+        adItems.push({ payee: e.service_name || e.payee, egp: Math.round(part) });
       }
     }
 
@@ -87,6 +96,7 @@ export function computeOfferPerformance(
       courses: courses.size,
       income: Math.round(income),
       adSpend: Math.round(adSpend),
+      adItems,
       profit: Math.round(income - adSpend),
       rank: null,
     });
