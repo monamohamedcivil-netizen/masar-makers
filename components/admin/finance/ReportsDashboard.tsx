@@ -8,6 +8,7 @@ import {
 } from "@/lib/finance/shared";
 
 import CourseMonthMatrix from "./CourseMonthMatrix";
+import ExpenseMonthMatrix from "./ExpenseMonthMatrix";
 import FollowupDoneButton from "./FollowupDoneButton";
 
 const fmt = (n: number) =>
@@ -352,6 +353,9 @@ export default function ReportsDashboard({
         }))}
         titles={Object.fromEntries(titleByCode)}
       />
+
+      {/* المصروفات × جهة الصرف × شهر */}
+      <ExpenseMonthMatrix expenses={expenses} />
 
       {/* جدول المتابعة */}
       <Card title={`جدول متابعة الدفعات (${followups.length})`}>
