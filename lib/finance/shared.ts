@@ -184,6 +184,9 @@ export interface FinanceOffer {
   discount_percent: number;
   sort_order: number;
   is_active: boolean;
+  /** فترة العرض (نفس تواريخ العرض في جدول الأسعار). */
+  starts_at?: string | null;
+  ends_at?: string | null;
 }
 
 /**

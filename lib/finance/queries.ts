@@ -499,6 +499,8 @@ export async function getFinanceData(): Promise<FinanceData> {
         discount_percent: num(o.discount_percent),
         sort_order: num(o.sort_order),
         is_active: o.is_active !== false,
+        starts_at: (o.starts_at as string | null) ?? null,
+        ends_at: (o.ends_at as string | null) ?? null,
       }),
     ),
     priceItems: pricesRes,

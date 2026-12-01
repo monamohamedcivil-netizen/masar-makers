@@ -24,6 +24,7 @@ export default async function PaymentsPage() {
           priceItems={data.priceItems}
           rates={data.rates}
           otherIncome={data.otherIncome}
+          expenses={data.expenses}
         />
       </div>
     </>
