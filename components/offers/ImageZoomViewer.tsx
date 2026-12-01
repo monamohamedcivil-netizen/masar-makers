@@ -33,6 +33,8 @@ export default function ImageZoomViewer({
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ dist: number; scale: number } | null>(null);
   const lastTap = useRef(0);
+  // هل الحركة الحالية فيها إصبعين أو سحب؟ (وقتها رفع الأصابع ليس «ضغطة»)
+  const gesture = useRef({ multi: false, moved: 0 });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -59,7 +61,9 @@ export default function ImageZoomViewer({
 
   const onPointerDown = (event: React.PointerEvent) => {
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    if (pointers.current.size === 0) gesture.current = { multi: false, moved: 0 };
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.current.size >= 2) gesture.current.multi = true;
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
       pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), scale };
@@ -71,6 +75,7 @@ export default function ImageZoomViewer({
     if (!prev) return;
     const point = { x: event.clientX, y: event.clientY };
     pointers.current.set(event.pointerId, point);
+    gesture.current.moved += Math.abs(point.x - prev.x) + Math.abs(point.y - prev.y);
 
     if (pointers.current.size === 2 && pinch.current) {
       const [a, b] = [...pointers.current.values()];
@@ -89,6 +94,11 @@ export default function ImageZoomViewer({
     if (pointers.current.size < 2) pinch.current = null;
 
     // ضغطتين سريعتين (لمس) = تكبير / رجوع.
+    // التكبير بإصبعين أو السحب لا يُحسب ضغطة، فيبقى الزووم كما هو بعد رفع الأصابع.
+    if (gesture.current.multi || gesture.current.moved > 12) {
+      lastTap.current = 0;
+      return;
+    }
     if (event.pointerType !== "mouse") {
       const now = Date.now();
       if (now - lastTap.current < 300) {
