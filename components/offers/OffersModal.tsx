@@ -5,12 +5,35 @@ import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
 import type { PopupOffer } from "./useOffers";
+import ImageZoomViewer from "./ImageZoomViewer";
 
 type Locale = "ar" | "en";
 
 const TEXT = {
-  ar: { title: "العروض الحالية", close: "إغلاق", of: "من", prev: "العرض السابق", next: "العرض التالي" },
-  en: { title: "Current offers", close: "Close", of: "of", prev: "Previous offer", next: "Next offer" },
+  ar: {
+    title: "العروض الحالية",
+    close: "إغلاق",
+    of: "من",
+    prev: "العرض السابق",
+    next: "العرض التالي",
+    enlarge: "اضغط على الصورة لتكبيرها",
+    zoomIn: "تكبير",
+    zoomOut: "تصغير",
+    reset: "الحجم الأصلي",
+    zoomHint: "كبّر بإصبعين أو بعجلة الماوس، أو اضغط مرتين",
+  },
+  en: {
+    title: "Current offers",
+    close: "Close",
+    of: "of",
+    prev: "Previous offer",
+    next: "Next offer",
+    enlarge: "Tap the image to enlarge",
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
+    reset: "Reset",
+    zoomHint: "Pinch, use the mouse wheel, or double-tap to zoom",
+  },
 } as const;
 
 /** يفتح وجهة الزر: واتساب في تبويب جديد، وصفحات المنصة في نفس النافذة. */
@@ -40,6 +63,8 @@ export default function OffersModal({
 }) {
   const [front, setFront] = useState(0);
   const [mounted, setMounted] = useState(false);
+  // الصورة المفتوحة بملء الشاشة (تكبير وتحريك).
+  const [zoomed, setZoomed] = useState<PopupOffer | null>(null);
   const text = TEXT[locale];
   const rtl = locale === "ar";
   const count = offers.length;
@@ -48,6 +73,7 @@ export default function OffersModal({
 
   useEffect(() => {
     if (open) setFront(0);
+    if (!open) setZoomed(null);
   }, [open]);
 
   useEffect(() => {
@@ -55,6 +81,7 @@ export default function OffersModal({
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
+      if (zoomed) return; // العارض المكبَّر يتعامل مع لوحة المفاتيح
       if (event.key === "Escape") onClose();
       if (event.key === "ArrowRight") setFront((f) => (f + (rtl ? count - 1 : 1)) % count);
       if (event.key === "ArrowLeft") setFront((f) => (f + (rtl ? 1 : count - 1)) % count);
@@ -64,7 +91,7 @@ export default function OffersModal({
       document.body.style.overflow = previous;
       window.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose, count, rtl]);
+  }, [open, onClose, count, rtl, zoomed]);
 
   if (!mounted || !open || count === 0) return null;
 
@@ -118,14 +145,14 @@ export default function OffersModal({
             return (
               <div
                 key={offer.id}
-                role={isFront ? undefined : "button"}
-                tabIndex={isFront ? -1 : 0}
-                aria-label={isFront ? undefined : offer.title}
-                onClick={isFront ? undefined : () => setFront(index)}
-                onKeyDown={isFront ? undefined : (event) => event.key === "Enter" && setFront(index)}
+                role="button"
+                tabIndex={0}
+                aria-label={isFront ? text.enlarge : offer.title}
+                onClick={() => (isFront ? setZoomed(offer) : setFront(index))}
+                onKeyDown={(event) => event.key === "Enter" && (isFront ? setZoomed(offer) : setFront(index))}
                 style={style}
                 className={`absolute left-1/2 top-0 h-full w-[min(78vw,440px)] overflow-hidden rounded-[22px] bg-white shadow-[0_24px_70px_rgba(0,0,0,0.5)] transition-all duration-700 ease-out ${
-                  isFront ? "" : "cursor-pointer"
+                  isFront ? "cursor-zoom-in" : "cursor-pointer"
                 }`}
               >
                 <img
@@ -134,6 +161,11 @@ export default function OffersModal({
                   className="h-full w-full object-contain"
                   draggable={false}
                 />
+                {isFront ? (
+                  <span className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#07152E]/75 px-3 py-1 text-[11px] font-bold text-white">
+                    🔍 {text.enlarge}
+                  </span>
+                ) : null}
               </div>
             );
           })}
@@ -179,6 +211,21 @@ export default function OffersModal({
           ) : null}
         </div>
       </div>
+
+      {zoomed ? (
+        <ImageZoomViewer
+          src={zoomed.popup.imageUrl}
+          alt={locale === "en" ? zoomed.titleEn || zoomed.title : zoomed.title}
+          onClose={() => setZoomed(null)}
+          labels={{
+            close: text.close,
+            zoomIn: text.zoomIn,
+            zoomOut: text.zoomOut,
+            reset: text.reset,
+            hint: text.zoomHint,
+          }}
+        />
+      ) : null}
     </div>,
     document.body,
   );
