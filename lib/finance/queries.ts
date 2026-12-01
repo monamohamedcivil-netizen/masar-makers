@@ -2,11 +2,12 @@ import { getInternalAccounts } from "@/lib/admin/internal-accounts";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import { createAdminClient } from "@/lib/supabase/server";
 
-import { computeExpenseTotals } from "./expense-calc";
+import { computeExpenseTotals, expenseCharges } from "./expense-calc";
 import {
   DEFAULT_RATES,
   normalizeJourneyKind,
   stageOfPayment,
+  toEgp,
   type BillingPeriod,
   type ExpenseCategory,
   type FinanceService,
@@ -442,6 +443,16 @@ export async function getFinanceData(): Promise<FinanceData> {
         };
 
     const totals = computeExpenseTotals(base, today, rates);
+
+    // المصروف اليومي (مثل الإعلانات): الصرف لكل يوم، لحساب فترات العروض باليوم بدل نصيب الشهر.
+    let byDay: Record<string, number> | undefined;
+    if (base.period === "daily") {
+      const perCharge = toEgp(base.amount, base.currency, rates);
+      byDay = {};
+      for (const d of expenseCharges(base, today)) {
+        byDay[d] = Math.round(((byDay[d] ?? 0) + perCharge) * 100) / 100;
+      }
+    }
     for (const [y, v] of Object.entries(totals.byYear)) {
       expensesByYear[y] = Math.round(((expensesByYear[y] ?? 0) + v) * 100) / 100;
     }
@@ -470,6 +481,7 @@ export async function getFinanceData(): Promise<FinanceData> {
       service_id: service ? service.id : null,
       service_name: service ? service.name : null,
       by_month: totals.byMonth,
+      by_day: byDay,
     };
   });
 

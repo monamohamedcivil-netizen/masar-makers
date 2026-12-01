@@ -246,6 +246,8 @@ export interface FinanceExpense {
   service_name?: string | null;
   /** المصروف بالجنيه في كل شهر (مفتاح YYYY-MM) — لجدول المصروفات الشهري في التقارير. */
   by_month?: Record<string, number>;
+  /** للمصروف اليومي فقط: المصروف بالجنيه في كل يوم (مفتاح YYYY-MM-DD). */
+  by_day?: Record<string, number>;
 }
 
 export interface FinanceService {
