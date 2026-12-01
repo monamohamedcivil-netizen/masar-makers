@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 
 import { requireAdmin } from "@/lib/auth/require-admin";
-import { createAdminClient } from "@/lib/supabase/server";
 import {
   EDITABLE_ACCOUNT_TYPES,
   isAdminRole,
@@ -25,7 +24,9 @@ export async function setStudentAccountType(
   type: string,
 ): Promise<AccountTypeResult> {
   try {
-    const { user } = await requireAdmin();
+    // جلسة الأدمن نفسه: جدول profiles لا يسمح بالتعديل بمفتاح الخدمة،
+    // والتعديل مسموح للأدمن بسياسة profiles_update_own_or_admin.
+    const { user, supabase } = await requireAdmin();
 
     if (!userId) return { success: false, message: "الحساب غير محدد." };
     if (userId === user.id)
@@ -33,9 +34,7 @@ export async function setStudentAccountType(
     if (!(EDITABLE_ACCOUNT_TYPES as readonly string[]).includes(type))
       return { success: false, message: "نوع الحساب غير صحيح." };
 
-    const admin = createAdminClient();
-
-    const { data: profile, error: loadError } = await admin
+    const { data: profile, error: loadError } = await supabase
       .from("profiles")
       .select("id,role")
       .eq("id", userId)
@@ -52,12 +51,13 @@ export async function setStudentAccountType(
       is_internal: next === "team",
     };
 
-    const { error } = await admin
+    const { data: updated, error } = await supabase
       .from("profiles")
       .update(patch)
       .eq("id", userId)
       // حماية إضافية: لا نلمس صف أدمن حتى لو تغيّر دوره أثناء الطلب.
-      .not("role", "in", "(admin,super_admin)");
+      .not("role", "in", "(admin,super_admin)")
+      .select("id");
 
     if (error) {
       if (/is_internal/i.test(error.message)) {
@@ -68,6 +68,10 @@ export async function setStudentAccountType(
         };
       }
       return { success: false, message: error.message };
+    }
+
+    if (!updated?.length) {
+      return { success: false, message: "لم يتم الحفظ، حدّثي الصفحة وحاولي مرة أخرى." };
     }
 
     revalidatePath("/admin/students");
