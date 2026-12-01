@@ -66,9 +66,16 @@ export function computeOfferPerformance(
     const courses = new Set(inPeriod.map((p) => `${studentKey(p)}|${p.course_code ?? p.course_id ?? p.id}`));
     const income = inPeriod.reduce((s, p) => s + (Number(p.amount_egp) || 0), 0);
 
-    // الإعلانات المدفوعة: نصيب أيام العرض من مصروف كل شهر.
+    // الإعلانات المدفوعة: المصروف اليومي يُحسب بأيامه الفعلية داخل فترة العرض،
+    // والمصروف الشهري/السنوي بنصيب أيام العرض من مصروف الشهر.
     let adSpend = 0;
     for (const e of ads) {
+      if (e.by_day) {
+        for (const [day, v] of Object.entries(e.by_day)) {
+          if (day >= start && day <= end) adSpend += v;
+        }
+        continue;
+      }
       for (const [mk, v] of Object.entries(e.by_month ?? {})) {
         const days = overlapDays(mk, start, end);
         if (days > 0) adSpend += (v * days) / daysInMonth(mk);
