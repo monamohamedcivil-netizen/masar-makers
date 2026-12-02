@@ -50,7 +50,13 @@ type ShownPrice = {
   egpAmount?: number | null;
   egpOriginal?: number | null;
 };
-type LastPrice = { course: string; courseId: string; currency: string; currencyLabel: string; rows: ShownPrice[] };
+/** `at`: وقت عرض الأسعار (ISO) — لا نرسل لخدمة العملاء أسعارًا قديمة تغيّرت بعدها. */
+type LastPrice = { course: string; courseId: string; currency: string; currencyLabel: string; rows: ShownPrice[]; at?: string };
+
+/** صلاحية «آخر أسعار ظهرت» في ملخص خدمة العملاء. */
+const LAST_PRICE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** بعد هذه المدة لا نعيد ذكر «الطلب» الذي فُتحت به المحادثة (إعلان/عرض قديم). */
+const ENTRY_LABEL_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 /** Chat opened from a one-day journey button: prices come from whatsapp_oneday_prices (kept in session.context.oneDay). */
 type OneDay = { courseId: string; lessonId: string | null };
 type Stage = "fundamental" | "advanced" | "integrated";
@@ -723,7 +729,7 @@ export class WebChatEngine {
       return this.courseActions(course, [lead, this.t(`سعر رحلة اليوم الواحد بعملة (${label}) غير متاح حاليًا لهذا الكورس. اختار «خدمة العملاء» وهنبلغك بالسعر.`, `The one-day journey price in (${label}) isn't available for this course right now. Choose “Customer service” and we'll let you know the price.`)].filter(Boolean).join("\n\n"));
     }
     await this.lockCurrency(code);
-    const last: LastPrice = { course: title, courseId: String(course.id), currency: code, currencyLabel: label, rows };
+    const last: LastPrice = { course: title, courseId: String(course.id), currency: code, currencyLabel: label, rows, at: new Date().toISOString() };
     await this.patchSession({ last_price: last });
     const text = [
       lead,
@@ -766,7 +772,7 @@ export class WebChatEngine {
       return this.courseActions(course, [lead, this.t(`السعر بعملة (${label}) غير متاح حاليًا لهذا الكورس. اختار «خدمة العملاء» وهنبلغك بالسعر.`, `The price in (${label}) isn't available for this course right now. Choose “Customer service” and we'll let you know the price.`)].filter(Boolean).join("\n\n"));
     }
     await this.lockCurrency(code);
-    const last: LastPrice = { course: title, courseId: String(course.id), currency: code, currencyLabel: label, rows };
+    const last: LastPrice = { course: title, courseId: String(course.id), currency: code, currencyLabel: label, rows, at: new Date().toISOString() };
     await this.patchSession({ last_price: last });
     const text = [lead, this.t(`💰 *أسعار ${title}* (${label})`, `💰 *${title} prices* (${label})`), ...rows.map((r) => priceLines(r.variant ?? title, r, label, this.en))].filter(Boolean).join("\n\n");
     return this.courseActions(course, text);
@@ -811,6 +817,25 @@ export class WebChatEngine {
     return this.handoff("subscribe");
   }
 
+  /**
+   * هل «آخر أسعار ظهرت» ما زالت صحيحة؟ لا لو: محفوظة قبل هذا الإصلاح (بدون وقت)، أو أقدم من 24 ساعة،
+   * أو تغيّرت أسعار الكورس بعدها (مثل تغيير العرض المفعّل).
+   */
+  private async lastPriceFresh(last: LastPrice, course: AnyRow): Promise<boolean> {
+    const at = Date.parse(String(last.at ?? ""));
+    if (!Number.isFinite(at) || Date.now() - at > LAST_PRICE_MAX_AGE_MS) return false;
+    const table = this.oneDay ? "whatsapp_oneday_prices" : "whatsapp_course_prices";
+    const { data } = await this.db
+      .from(table)
+      .select("updated_at")
+      .eq("course_id", course.id)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const changed = Date.parse(String((data as AnyRow | null)?.updated_at ?? ""));
+    return !(Number.isFinite(changed) && changed > at);
+  }
+
   /* ---------- hand-off to WhatsApp (with a summary of the chat) ---------- */
 
   private async summary(reason: "subscribe" | "support" | "other_currency") {
@@ -818,7 +843,11 @@ export class WebChatEngine {
     const course = await this.course(this.session.current_course_id);
     const courseTitle = course ? clean(course.whatsapp_label || course.title) : "";
     const last = (this.session.last_price ?? null) as LastPrice | null;
-    const priceKnown = last && course && last.courseId === String(course.id) ? last : null;
+    const priceKnown =
+      last && course && last.courseId === String(course.id) && (await this.lastPriceFresh(last, course)) ? last : null;
+    // محادثة قديمة رجع لها الزائر: لا نذكر الإعلان/العرض الذي فُتحت به (قد يكون انتهى).
+    const openedAt = Date.parse(String(this.session.created_at ?? ""));
+    const entryFresh = Number.isFinite(openedAt) && Date.now() - openedAt < ENTRY_LABEL_MAX_AGE_MS;
     const variant = this.session.variant_id && course ? (await this.variants(course.id)).find((v) => String(v.id) === String(this.session.variant_id)) : null;
     const shownRows = priceKnown ? (variant ? priceKnown.rows.filter((r) => r.variantId === String(variant.id)) : priceKnown.rows) : [];
 
@@ -843,7 +872,7 @@ export class WebChatEngine {
       courseTitle ? `📚 الكورس: ${courseTitle}` : "",
       variant ? `🧩 نوع الاشتراك: ${clean(variant.title)}` : "",
       clean(ctx.journeyLabel) ? `🛣️ الرحلة: ${clean(ctx.journeyLabel)}` : "",
-      clean(ctx.actionLabel) ? `📌 الطلب: ${clean(ctx.actionLabel)}` : "",
+      entryFresh && clean(ctx.actionLabel) ? `📌 الطلب: ${clean(ctx.actionLabel)}` : "",
       currencyLabel ? `💱 العملة: ${currencyLabel}` : "",
       ...shownRows.map(
         (r) =>
