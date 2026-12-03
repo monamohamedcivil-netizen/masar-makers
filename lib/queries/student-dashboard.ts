@@ -203,6 +203,8 @@ export type StudentSurvey = {
 
 export type StudentDashboardData = {
   studentName: string;
+  /** حساب مدرب (profiles.role = instructor): شارة مميزة في صفحة رحلاتي التعليمية. */
+  isTrainer?: boolean;
   studentEmail: string;
   studentProfile: {
     fullNameEn: string;
@@ -906,7 +908,7 @@ if (userId !== user.id) {
   ] = await Promise.all([
     adminSupabase
       .from("profiles")
-      .select("full_name,email,full_name_en,phone,country")
+      .select("full_name,email,full_name_en,phone,country,role")
       .eq("id", userId)
       .maybeSingle(),
     supabase
@@ -3166,6 +3168,7 @@ const surveysRemaining = Math.max(
 
   return {
     studentName,
+    isTrainer: String(profile?.role ?? "").toLowerCase() === "instructor",
     studentEmail,
     studentProfile,
     activeCourses,

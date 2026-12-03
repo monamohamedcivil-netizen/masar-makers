@@ -7,6 +7,7 @@ import {
   BarChart3,
   ChevronDown,
   GraduationCap,
+  Crown,
 } from "lucide-react";
 import StatisticGroup from "@/components/student/StatisticGroup";
 import type { StudentStatisticsData } from "@/components/student/mockStatistics";
@@ -18,6 +19,8 @@ type StudentStatisticsProps = {
   progressPercent?: number;
   pointsToNextLevel?: number;
   locale?: "ar" | "en";
+  /** حساب مدرب: شارة «مدرب» مميزة بجوار شارة المستوى. */
+  isTrainer?: boolean;
 };
 
 export default function StudentStatistics({
@@ -27,6 +30,7 @@ export default function StudentStatistics({
   progressPercent = 0,
   pointsToNextLevel = 0,
   locale = "ar",
+  isTrainer = false,
 }: StudentStatisticsProps) {
   const isArabic = locale === "ar";
   const [statisticsOpen, setStatisticsOpen] =
@@ -63,7 +67,13 @@ export default function StudentStatistics({
   return (
     <section className="border-b border-[#DCE2EA] bg-[#CDD8E6] pb-1.5">
       {/* Full-width Level Bar */}
-<div className="w-full bg-[#07152E]">
+<div
+  className={`w-full bg-[#07152E] ${
+    isTrainer
+      ? "border-t-[3px] border-[#F7B548] bg-[radial-gradient(ellipse_at_center,rgba(247,181,72,0.16),transparent_65%)]"
+      : ""
+  }`}
+>
   <div
     dir={isArabic ? "rtl" : "ltr"}
     className="
@@ -103,8 +113,8 @@ export default function StudentStatistics({
       )}
     </div>
 
-    {/* Level badge */}
-    <div className="flex items-center justify-center">
+    {/* Level badge (+ trainer emblem) */}
+    <div className="flex items-center justify-center gap-2 sm:gap-4">
       <div
         className="
           relative
@@ -125,6 +135,34 @@ export default function StudentStatistics({
           priority
         />
       </div>
+
+      {isTrainer ? (
+        <div
+          className="flex flex-col items-center gap-1"
+          title={isArabic ? "حساب مدرب في Masar Makers" : "Masar Makers trainer account"}
+        >
+          <div
+            className="
+              relative flex
+              h-[52px] w-[52px]
+              items-center justify-center
+              rounded-full
+              bg-gradient-to-b from-[#FFE7A3] via-[#F7B548] to-[#C98A1C]
+              ring-2 ring-[#FFF1C7]/70
+              shadow-[0_0_22px_rgba(247,181,72,0.65)]
+              sm:h-[70px] sm:w-[70px]
+              lg:h-[84px] lg:w-[84px]
+            "
+          >
+            <div className="flex h-[84%] w-[84%] items-center justify-center rounded-full border border-[#07152E]/20 bg-[#07152E]">
+              <Crown className="h-5 w-5 text-[#F7B548] sm:h-7 sm:w-7 lg:h-8 lg:w-8" strokeWidth={2.2} />
+            </div>
+          </div>
+          <span className="rounded-full bg-gradient-to-l from-[#F7B548] to-[#FFD978] px-2 py-0.5 text-[9px] font-black text-[#07152E] shadow-sm sm:px-3 sm:text-[11px] lg:text-[12px]">
+            {isArabic ? "مدرب معتمد" : "Certified Trainer"}
+          </span>
+        </div>
+      ) : null}
     </div>
 
     {/* Progress */}
