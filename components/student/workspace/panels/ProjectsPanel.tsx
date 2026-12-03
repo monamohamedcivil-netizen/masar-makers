@@ -19,6 +19,7 @@ import {
   Plus,
   Trash2,
   X,
+  Lightbulb,
 } from "lucide-react";
 
 import type {
@@ -39,6 +40,7 @@ import {
 } from "@/lib/projects/delete-project";
 
 import JourneyTabs from "../components/JourneyTabs";
+import ProjectIdeasDialog from "../projects/ProjectIdeasDialog";
 import ProjectDialog from "../projects/ProjectDialog";
 
 type Props = {
@@ -103,6 +105,9 @@ export default function ProjectsPanel({
 
   const [deleteError, setDeleteError] =
     useState("");
+
+  const [ideasOpen, setIdeasOpen] =
+    useState(false);
 
   const paths = useMemo(
     () =>
@@ -373,6 +378,16 @@ export default function ProjectsPanel({
       ) : (
         <JourneyTabs
           ariaLabel="مسارات مشاريعي"
+          trailing={
+            <button
+              type="button"
+              onClick={() => setIdeasOpen(true)}
+              className="inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#F7B548] bg-[#FFF4DF] px-3 text-[12px] font-black text-[#9A6500] transition hover:bg-[#F7B548] hover:text-[#07152E]"
+            >
+              <Lightbulb size={16} />
+              أفكار مشاريع
+            </button>
+          }
           tabs={paths.map((path) => {
             const projectsCount =
               getPathProjectsCount(
@@ -472,6 +487,12 @@ export default function ProjectsPanel({
           }
         />
       ) : null}
+
+      <ProjectIdeasDialog
+        open={ideasOpen}
+        onClose={() => setIdeasOpen(false)}
+        paths={data.activityPaths ?? data.careerPaths ?? []}
+      />
     </div>
   );
 }
