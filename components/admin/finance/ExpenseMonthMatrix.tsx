@@ -40,12 +40,13 @@ const monthLabel = (key: string) => {
 const selectClass =
   "rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-[#07152E] outline-none focus:border-[#F7B548]";
 
-const CATEGORY_ORDER: ExpenseCategory[] = ["ads", "platform", "other"];
+const CATEGORY_ORDER: ExpenseCategory[] = ["ads", "platform", "salary", "other"];
 
 const CATEGORY_BADGE: Record<ExpenseCategory, string> = {
   ads: "bg-rose-50 text-rose-700",
   platform: "bg-sky-50 text-sky-700",
   other: "bg-slate-100 text-slate-600",
+  salary: "bg-violet-50 text-violet-700",
 };
 
 export default function ExpenseMonthMatrix({

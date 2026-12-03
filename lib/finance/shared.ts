@@ -211,13 +211,14 @@ export interface FinanceFixedOffer {
   price: number;
 }
 
-export type ExpenseCategory = "ads" | "platform" | "other";
+export type ExpenseCategory = "ads" | "platform" | "other" | "salary";
 export type BillingPeriod = "daily" | "monthly" | "yearly";
 
 export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   ads: "إعلانات مدفوعة",
   platform: "خدمات المنصة",
   other: "مصروفات أخرى",
+  salary: "مرتب",
 };
 
 export const BILLING_PERIOD_LABELS: Record<BillingPeriod, string> = {
@@ -248,6 +249,19 @@ export interface FinanceExpense {
   by_month?: Record<string, number>;
   /** للمصروف اليومي فقط: المصروف بالجنيه في كل يوم (مفتاح YYYY-MM-DD). */
   by_day?: Record<string, number>;
+  /** للمرتبات: الوظيفة. */
+  job_title?: string | null;
+  /** للمرتبات: كل شهر (YYYY-MM) بمبلغه الفعلي (أو الأساسي) وتاريخ دفعه. الأحدث أولًا. */
+  salary_months?: SalaryMonth[];
+}
+
+export interface SalaryMonth {
+  month: string;
+  amount: number;
+  /** المبلغ مكتوب لهذا الشهر (وليس المبلغ الشهري الأساسي). */
+  custom: boolean;
+  paid_on: string | null;
+  notes: string | null;
 }
 
 export interface FinanceService {
