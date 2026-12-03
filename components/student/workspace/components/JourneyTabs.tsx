@@ -25,6 +25,8 @@ type Props = {
   defaultTabId?: string;
   emptyState?: ReactNode;
   className?: string;
+  /** عنصر إضافي في نهاية صف التابات (يسار الصف بالعربي)، مثل زر «أفكار مشاريع». */
+  trailing?: ReactNode;
 };
 
 export default function JourneyTabs({
@@ -33,6 +35,7 @@ export default function JourneyTabs({
   defaultTabId,
   emptyState = null,
   className = "",
+  trailing = null,
 }: Props) {
   const initialTabId = defaultTabId ?? tabs[0]?.id ?? null;
   const [activeTabId, setActiveTabId] = useState<string | null>(initialTabId);
@@ -98,9 +101,11 @@ export default function JourneyTabs({
 
  return (
   <div className={`${className}`}>
-  <div className="relative z-10 px-0">
+  <div className={`relative z-10 px-0 ${trailing ? "flex items-end gap-2" : ""}`} dir="rtl">
       <div
-        className="flex w-full snap-x snap-mandatory items-end justify-start gap-1 overflow-x-auto [scrollbar-width:thin] [scrollbar-color:#CBD5E1_transparent]"
+        className={`flex snap-x snap-mandatory items-end justify-start gap-1 overflow-x-auto [scrollbar-width:thin] [scrollbar-color:#CBD5E1_transparent] ${
+          trailing ? "min-w-0 flex-1" : "w-full"
+        }`}
         role="tablist"
         aria-label={ariaLabel}
         dir="rtl"
@@ -183,6 +188,7 @@ const isPointsTab = tab.id === "points";
           );
         })}
       </div>
+      {trailing ? <div className="shrink-0 pb-1">{trailing}</div> : null}
     </div>
 
     <div
