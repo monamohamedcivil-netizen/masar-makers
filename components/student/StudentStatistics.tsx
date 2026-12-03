@@ -137,28 +137,22 @@ export default function StudentStatistics({
 
       {isTrainer ? (
         <div
-          className="flex flex-col items-center gap-1"
-          title={isArabic ? "حساب مدرب في Masar Makers" : "Masar Makers trainer account"}
+          className="
+            relative
+            h-[64px] w-[64px]
+            sm:h-[85px] sm:w-[85px]
+            lg:h-[105px] lg:w-[105px]
+            xl:h-[115px] xl:w-[115px]
+          "
+          title={isArabic ? "مدرب معتمد في Masar Makers" : "Masar Makers certified trainer"}
         >
-          <div
-            className="
-              relative
-              h-[44px] w-[44px]
-              sm:h-[58px] sm:w-[58px]
-              lg:h-[70px] lg:w-[70px]
-            "
-          >
-            <Image
-              src="/images/badges/certified-trainer.png"
-              alt={isArabic ? "شعار مدرب معتمد" : "Certified Trainer badge"}
-              fill
-              sizes="70px"
-              className="object-contain drop-shadow-[0_0_14px_rgba(247,181,72,0.45)]"
-            />
-          </div>
-          <span className="rounded-full bg-gradient-to-l from-[#F7B548] to-[#FFD978] px-2 py-0.5 text-[9px] font-black text-[#07152E] shadow-sm sm:px-3 sm:text-[11px] lg:text-[12px]">
-            {isArabic ? "مدرب معتمد" : "Certified Trainer"}
-          </span>
+          <Image
+            src="/images/badges/certified-trainer.png"
+            alt={isArabic ? "شعار مدرب معتمد" : "Certified Trainer badge"}
+            fill
+            sizes="(max-width: 640px) 64px, 115px"
+            className="object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.24)]"
+          />
         </div>
       ) : null}
     </div>
