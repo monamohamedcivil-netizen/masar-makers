@@ -138,7 +138,7 @@ export default function StudentStatistics({
       {isTrainer ? (
         <div
           className="
-            relative
+            relative order-first
             h-[64px] w-[64px]
             sm:h-[85px] sm:w-[85px]
             lg:h-[105px] lg:w-[105px]
