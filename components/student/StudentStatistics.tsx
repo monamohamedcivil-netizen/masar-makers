@@ -7,7 +7,6 @@ import {
   BarChart3,
   ChevronDown,
   GraduationCap,
-  Crown,
 } from "lucide-react";
 import StatisticGroup from "@/components/student/StatisticGroup";
 import type { StudentStatisticsData } from "@/components/student/mockStatistics";
@@ -114,7 +113,7 @@ export default function StudentStatistics({
     </div>
 
     {/* Level badge (+ trainer emblem) */}
-    <div className="flex items-center justify-center gap-2 sm:gap-4">
+    <div className="flex items-center justify-center gap-5 sm:gap-8 lg:gap-12">
       <div
         className="
           relative
@@ -143,20 +142,19 @@ export default function StudentStatistics({
         >
           <div
             className="
-              relative flex
-              h-[52px] w-[52px]
-              items-center justify-center
-              rounded-full
-              bg-gradient-to-b from-[#FFE7A3] via-[#F7B548] to-[#C98A1C]
-              ring-2 ring-[#FFF1C7]/70
-              shadow-[0_0_22px_rgba(247,181,72,0.65)]
-              sm:h-[70px] sm:w-[70px]
-              lg:h-[84px] lg:w-[84px]
+              relative
+              h-[44px] w-[44px]
+              sm:h-[58px] sm:w-[58px]
+              lg:h-[70px] lg:w-[70px]
             "
           >
-            <div className="flex h-[84%] w-[84%] items-center justify-center rounded-full border border-[#07152E]/20 bg-[#07152E]">
-              <Crown className="h-5 w-5 text-[#F7B548] sm:h-7 sm:w-7 lg:h-8 lg:w-8" strokeWidth={2.2} />
-            </div>
+            <Image
+              src="/images/badges/certified-trainer.png"
+              alt={isArabic ? "شعار مدرب معتمد" : "Certified Trainer badge"}
+              fill
+              sizes="70px"
+              className="object-contain drop-shadow-[0_0_14px_rgba(247,181,72,0.45)]"
+            />
           </div>
           <span className="rounded-full bg-gradient-to-l from-[#F7B548] to-[#FFD978] px-2 py-0.5 text-[9px] font-black text-[#07152E] shadow-sm sm:px-3 sm:text-[11px] lg:text-[12px]">
             {isArabic ? "مدرب معتمد" : "Certified Trainer"}
