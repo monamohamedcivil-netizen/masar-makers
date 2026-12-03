@@ -193,7 +193,7 @@ export default function OffersModal({
                 onClose();
                 go(target);
               }}
-              className="h-12 min-w-[200px] cursor-pointer rounded-full bg-gradient-to-b from-[#FFE38F] to-[#FFC24A] px-8 text-[15px] font-black text-[#07152E] ring-2 ring-[#FFF0B8]/80 shadow-[0_0_30px_rgba(255,206,92,0.85)] transition hover:scale-[1.03] hover:from-[#FFEDAE] hover:to-[#FFCE66]"
+              className="h-12 min-w-[200px] cursor-pointer rounded-full bg-gradient-to-b from-[#FFCB45] to-[#F5A31A] px-8 text-[15px] font-black text-[#07152E] shadow-[0_6px_16px_rgba(245,163,26,0.5)] ring-1 ring-[#E18F0C]/40 transition duration-300 hover:scale-105 hover:from-[#FFD766] hover:to-[#FFB02E] hover:shadow-[0_8px_20px_rgba(245,163,26,0.6)]"
             >
               {buttonText}
             </button>

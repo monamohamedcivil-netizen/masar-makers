@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { FolderKanban, Lightbulb, X } from "lucide-react";
 
-import { projectIdeasFor } from "@/lib/projects/project-ideas";
+import { getProjectIdeas } from "@/lib/actions/project-ideas";
+import { projectIdeasFor, type ProjectIdea } from "@/lib/projects/project-ideas";
+import useMasarLocale from "@/components/i18n/useMasarLocale";
 import type { StudentCareerPathProgress } from "@/lib/queries/student-dashboard";
 
 /*
@@ -28,6 +30,29 @@ export default function ProjectIdeasDialog({ open, onClose, paths }: Props) {
 
   const [activeId, setActiveId] = useState<string>(openPaths[0]?.pathId ?? "");
   const active = openPaths.find((p) => p.pathId === activeId) ?? openPaths[0];
+  const locale = useMasarLocale();
+  const en = locale === "en";
+
+  // الأفكار من لوحة التحكم (course_project_ideas)، وإلا الأفكار الافتراضية في الكود.
+  const [dbIdeas, setDbIdeas] = useState<Record<string, ProjectIdea[]> | null>(null);
+  const courseIdsKey = openPaths.flatMap((p) => p.stations.map((s) => s.courseId)).join(",");
+  useEffect(() => {
+    if (!open || !courseIdsKey) return;
+    let cancelled = false;
+    void getProjectIdeas(courseIdsKey.split(","))
+      .then((result) => {
+        if (!cancelled) setDbIdeas(result);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, courseIdsKey]);
+
+  const ideasOf = (station: StudentCareerPathProgress["stations"][number]) => {
+    const fromDb = dbIdeas?.[station.courseId];
+    return fromDb && fromDb.length ? fromDb : projectIdeasFor(station.stationSlug, station.title);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -134,10 +159,10 @@ export default function ProjectIdeasDialog({ open, onClose, paths }: Props) {
                       <h4 className="min-w-0 truncate text-sm font-black text-[#07152E]">{station.title}</h4>
                     </div>
                     <ul className="space-y-1">
-                      {projectIdeasFor(station.stationSlug, station.title).map((idea) => (
-                        <li key={idea} className="flex gap-1.5 text-[12px] font-semibold leading-5 text-slate-600">
+                      {ideasOf(station).map((idea) => (
+                        <li key={idea.ar} className="flex gap-1.5 text-[12px] font-semibold leading-5 text-slate-600">
                           <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#F7B548]" />
-                          <span>{idea}</span>
+                          <span>{en && idea.en ? idea.en : idea.ar}</span>
                         </li>
                       ))}
                     </ul>
