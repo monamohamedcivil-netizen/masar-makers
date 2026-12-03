@@ -49,6 +49,10 @@ type ShownPrice = {
   /** «الجنيه المكافئ» المحدّد يدويًا لأسعار الريال (للطالب غير المقيم في مصر). */
   egpAmount?: number | null;
   egpOriginal?: number | null;
+  /** السعر الأصلي قبل التحويل للجنيه (بالريال) — يظهر بين قوسين بجوار الجنيه. */
+  fromAmount?: number | null;
+  fromOriginal?: number | null;
+  fromCurrency?: string | null;
 };
 /** `at`: وقت عرض الأسعار (ISO) — لا نرسل لخدمة العملاء أسعارًا قديمة تغيّرت بعدها. */
 type LastPrice = { course: string; courseId: string; currency: string; currencyLabel: string; rows: ShownPrice[]; at?: string };
@@ -104,23 +108,42 @@ function shown(price: AnyRow, variant: AnyRow | null, en = false): ShownPrice {
 }
 
 /** Riyal price shown in pounds (not living in Egypt): × exchange rate, rounded to the nearest 50. */
-function converted(price: ShownPrice, factor: number): ShownPrice {
+function converted(price: ShownPrice, factor: number, fromCurrency = "SAR"): ShownPrice {
   if (factor === 1) return price;
   return {
     ...price,
     amount: price.egpAmount ?? egpFromSar(price.amount, factor),
     original: price.original == null ? null : price.egpOriginal ?? egpFromSar(price.original, factor),
+    fromAmount: price.amount,
+    fromOriginal: price.original,
+    fromCurrency,
   };
+}
+
+const FROM_LABEL_AR: Record<string, string> = { SAR: "ريال", USD: "دولار" };
+
+/** « (400 ريال)» بعد سعر الجنيه المحوَّل من الريال. */
+function fromText(value: number | null | undefined, code: string | null | undefined, en = false) {
+  if (value == null || !code) return "";
+  return ` (${num(value)} ${en ? code : FROM_LABEL_AR[code] ?? code})`;
 }
 
 const CURRENCY_EN: Record<string, string> = { SAR: "Saudi riyal", EGP: "Egyptian pound", USD: "US dollar" };
 const CURRENCY_FLAG: Record<string, string> = { SAR: "🇸🇦", EGP: "🇪🇬", USD: "🇺🇸" };
 
 function priceLines(title: string, p: ShownPrice, label: string, en = false) {
+  const fromNow = fromText(p.fromAmount, p.fromCurrency, en);
   if (p.original != null) {
-    return [`*${title}*`, `${num(p.amount)} ${label}`, `${en ? "instead of" : "بدلًا من"} ${num(p.original)} ${label}`, p.offer ? `🎁 ${p.offer}` : ""].filter(Boolean).join("\n");
+    return [
+      `*${title}*`,
+      `${num(p.amount)} ${label}${fromNow}`,
+      `${en ? "instead of" : "بدلًا من"} ${num(p.original)} ${label}${fromText(p.fromOriginal, p.fromCurrency, en)}`,
+      p.offer ? `🎁 ${p.offer}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
   }
-  return [`*${title}*`, `${num(p.amount)} ${label}`].join("\n");
+  return [`*${title}*`, `${num(p.amount)} ${label}${fromNow}`].join("\n");
 }
 
 export class WebChatEngine {
@@ -876,7 +899,7 @@ export class WebChatEngine {
       currencyLabel ? `💱 العملة: ${currencyLabel}` : "",
       ...shownRows.map(
         (r) =>
-          `💰 السعر الظاهر${r.variant && !variant ? ` (${r.variant})` : ""}: ${num(r.amount)} ${priceKnown!.currencyLabel}${r.original != null ? ` بدلًا من ${num(r.original)}` : ""}${r.offer ? ` — ${r.offer}` : ""}`,
+          `💰 السعر الظاهر${r.variant && !variant ? ` (${r.variant})` : ""}: ${num(r.amount)} ${priceKnown!.currencyLabel}${fromText(r.fromAmount, r.fromCurrency)}${r.original != null ? ` بدلًا من ${num(r.original)}${fromText(r.fromOriginal, r.fromCurrency)}` : ""}${r.offer ? ` — ${r.offer}` : ""}`,
       ),
       clean(ctx.requestNumber) ? `🔖 رقم الطلب: ${clean(ctx.requestNumber)}` : "",
       "",

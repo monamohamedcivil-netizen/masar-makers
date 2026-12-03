@@ -276,6 +276,7 @@ const averageJourneyProgress =
   progressPercent={data.passport.progressPercent}
   pointsToNextLevel={data.passport.pointsToNextLevel}
   locale={locale}
+  isTrainer={data.isTrainer === true}
 />
       </section>
 
