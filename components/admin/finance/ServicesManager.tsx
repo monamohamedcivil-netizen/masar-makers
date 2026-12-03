@@ -21,7 +21,9 @@ const CURRENCIES = [
 ];
 const CATEGORY_OPTIONS = (
   Object.keys(EXPENSE_CATEGORY_LABELS) as ExpenseCategory[]
-).map((k) => ({ value: k, label: EXPENSE_CATEGORY_LABELS[k] }));
+)
+  .filter((k) => k !== "salary") // المرتبات لها جدولها الخاص وليست خدمة.
+  .map((k) => ({ value: k, label: EXPENSE_CATEGORY_LABELS[k] }));
 const PERIOD_OPTIONS = (
   Object.keys(BILLING_PERIOD_LABELS) as Array<keyof typeof BILLING_PERIOD_LABELS>
 ).map((k) => ({ value: k, label: BILLING_PERIOD_LABELS[k] }));

@@ -11,7 +11,9 @@ export default async function ExpensesPage({
 }) {
   const { tab } = await searchParams;
   const initialTab =
-    tab === "ads" || tab === "platform" || tab === "other" ? tab : "all";
+    tab === "ads" || tab === "platform" || tab === "other" || tab === "salary"
+      ? tab
+      : "all";
   const data = await getFinanceData();
 
   return (

@@ -508,7 +508,7 @@ export async function saveUsdSarRate(rate: number): Promise<FinanceActionResult>
 
 /* ============================ المصروفات ============================ */
 
-const CATEGORIES: ExpenseCategory[] = ["ads", "platform", "other"];
+const CATEGORIES: ExpenseCategory[] = ["ads", "platform", "other", "salary"];
 const PERIODS: BillingPeriod[] = ["daily", "monthly", "yearly"];
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
@@ -526,9 +526,13 @@ function buildExpense(
   const category = CATEGORIES.includes(input.category as ExpenseCategory)
     ? (input.category as ExpenseCategory)
     : guess.category;
-  const period = PERIODS.includes(input.billing_period as BillingPeriod)
-    ? (input.billing_period as BillingPeriod)
-    : guess.period;
+  // المرتب دائمًا شهري.
+  const period: BillingPeriod =
+    category === "salary"
+      ? "monthly"
+      : PERIODS.includes(input.billing_period as BillingPeriod)
+        ? (input.billing_period as BillingPeriod)
+        : guess.period;
   const start = asDate(input.start_month) ?? todayIso();
   const running = input.is_running === true;
 
@@ -559,6 +563,7 @@ function buildExpense(
     category,
     billing_period: period,
     is_running: running,
+    ...("job_title" in input ? { job_title: asText(input.job_title) } : {}),
   };
 }
 
@@ -583,7 +588,8 @@ export async function saveExpense(
         // الصف مرتبط بخدمة: يُعدَّل من جدول الخدمات، ونسمح هنا بالملاحظات والفئة فقط.
         const allowed: Record<string, unknown> = {};
         if ("notes" in input) allowed.notes = asText(input.notes);
-        if (CATEGORIES.includes(input.category as ExpenseCategory))
+        // الخدمات لا تكون «مرتب».
+        if (CATEGORIES.includes(input.category as ExpenseCategory) && input.category !== "salary")
           allowed.category = input.category;
         if (Object.keys(allowed).length === 0)
           throw new Error("هذا الصف مرتبط بخدمة؛ عدّليه من جدول الخدمات أسفل الصفحة.");
@@ -625,10 +631,59 @@ export async function saveExpense(
       ? admin.from("finance_expenses").update(row).eq("id", id)
       : admin.from("finance_expenses").insert(row);
     const { data, error } = await query.select("id").single();
-    if (error) throw new Error(error.message);
+    if (error) {
+      throw new Error(
+        /finance_expenses_category_chk|job_title/.test(error.message)
+          ? "شغّلي ملف 20261203_finance_salaries.sql في Supabase أولًا."
+          : error.message,
+      );
+    }
 
     refresh();
     return { success: true, data: { id: String(data.id) } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+/**
+ * مرتب شهر معيّن لشخص في جدول المرتبات: المبلغ الفعلي (فارغ = المبلغ الشهري الأساسي)،
+ * وتاريخ الدفع، وملاحظة.
+ */
+export async function saveSalaryMonth(
+  expenseId: string,
+  month: string,
+  patch: { amount?: number | null; paid_on?: string | null; notes?: string | null },
+): Promise<FinanceActionResult> {
+  try {
+    await requireAdmin();
+    if (!/^[0-9a-f-]{36}$/i.test(expenseId)) throw new Error("الصف غير صحيح");
+    if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("الشهر غير صحيح");
+    const admin = createAdminClient();
+    const row: Record<string, unknown> = {
+      expense_id: expenseId,
+      month: `${month}-01`,
+      updated_at: new Date().toISOString(),
+    };
+    if ("amount" in patch) {
+      const v = patch.amount;
+      if (v != null && (!Number.isFinite(Number(v)) || Number(v) < 0)) throw new Error("المبلغ غير صحيح");
+      row.amount = v == null ? null : Number(v);
+    }
+    if ("paid_on" in patch) row.paid_on = asDate(patch.paid_on);
+    if ("notes" in patch) row.notes = asText(patch.notes);
+    const { error } = await admin
+      .from("finance_salary_months")
+      .upsert(row, { onConflict: "expense_id,month" });
+    if (error) {
+      throw new Error(
+        /finance_salary_months/.test(error.message)
+          ? "شغّلي ملف 20261203_finance_salaries.sql في Supabase أولًا."
+          : error.message,
+      );
+    }
+    refresh();
+    return { success: true };
   } catch (error) {
     return fail(error);
   }

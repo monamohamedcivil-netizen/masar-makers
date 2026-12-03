@@ -19,6 +19,7 @@ import {
 
 import { chargeDate } from "@/lib/finance/expense-calc";
 import EditableCell from "./EditableCell";
+import SalariesTable from "./SalariesTable";
 import ServicesManager from "./ServicesManager";
 
 const fmt = (n: number) =>
@@ -34,6 +35,9 @@ const CATEGORY_OPTIONS = (
   Object.keys(EXPENSE_CATEGORY_LABELS) as ExpenseCategory[]
 ).map((k) => ({ value: k, label: EXPENSE_CATEGORY_LABELS[k] }));
 
+// صف مرتبط بخدمة لا يتحول إلى «مرتب» (المرتبات ليست خدمات).
+const SERVICE_CATEGORY_OPTIONS = CATEGORY_OPTIONS.filter((o) => o.value !== "salary");
+
 const PERIOD_OPTIONS = (
   Object.keys(BILLING_PERIOD_LABELS) as Array<keyof typeof BILLING_PERIOD_LABELS>
 ).map((k) => ({ value: k, label: BILLING_PERIOD_LABELS[k] }));
@@ -44,6 +48,7 @@ const ROW_TONE: Record<ExpenseCategory, string> = {
   ads: "bg-orange-50 hover:bg-orange-100/70 border-r-4 border-r-orange-400",
   platform: "bg-sky-50 hover:bg-sky-100/70 border-r-4 border-r-sky-400",
   other: "bg-emerald-50 hover:bg-emerald-100/70 border-r-4 border-r-emerald-400",
+  salary: "bg-violet-50 hover:bg-violet-100/70 border-r-4 border-r-violet-400",
 };
 
 // «مدفوع إلى» stays visible while scrolling the table sideways (opaque background = row colour).
@@ -53,12 +58,14 @@ const STICKY_BG: Record<ExpenseCategory, string> = {
   ads: "bg-orange-50",
   platform: "bg-sky-50",
   other: "bg-emerald-50",
+  salary: "bg-violet-50",
 };
 
 const LEGEND_DOT: Record<ExpenseCategory, string> = {
   ads: "bg-orange-400",
   platform: "bg-sky-400",
   other: "bg-emerald-400",
+  salary: "bg-violet-400",
 };
 
 type FilterKey =
@@ -158,6 +165,7 @@ export default function ExpensesManager({
       ads: { count: 0, egp: 0 },
       platform: { count: 0, egp: 0 },
       other: { count: 0, egp: 0 },
+      salary: { count: 0, egp: 0 },
     };
     for (const r of rows) {
       t.all.count += 1;
@@ -168,7 +176,10 @@ export default function ExpensesManager({
     return t;
   }, [rows]);
 
+  // المرتبات تظهر في جدول المرتبات المنفصل فقط.
+  const salaries = rows.filter((r) => r.category === "salary");
   const visible = rows.filter((r) => {
+    if (r.category === "salary") return false;
     if (tab !== "all" && r.category !== tab) return false;
     for (const col of FILTER_COLUMNS) {
       const f = (filters[col.key] ?? "").trim().toLowerCase();
@@ -284,7 +295,7 @@ export default function ExpensesManager({
   const add = async () => {
     const result = await saveExpense(null, {
       payee: "مصروف جديد",
-      category: tab === "all" ? "other" : tab,
+      category: tab === "all" || tab === "salary" ? "other" : tab,
       monthly_amount: 0,
       currency: "EGP",
       billing_period: "monthly",
@@ -309,16 +320,24 @@ export default function ExpensesManager({
     { key: "ads", label: EXPENSE_CATEGORY_LABELS.ads },
     { key: "platform", label: EXPENSE_CATEGORY_LABELS.platform },
     { key: "other", label: EXPENSE_CATEGORY_LABELS.other },
+    { key: "salary", label: "المرتبات" },
   ];
+
+  const pickTab = (key: Tab) => {
+    setTab(key);
+    if (key === "salary") {
+      document.getElementById("salaries")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {tabs.map((t) => (
           <button
             key={t.key}
             type="button"
-            onClick={() => setTab(t.key)}
+            onClick={() => pickTab(t.key)}
             className={`rounded-2xl border p-4 text-right transition ${
               tab === t.key
                 ? "border-[#F7B548] bg-[#07152E] text-white"
@@ -454,7 +473,9 @@ export default function ExpensesManager({
               {visible.length === 0 ? (
                 <tr>
                   <td colSpan={13} className="p-10 text-center text-sm text-slate-400">
-                    لا توجد مصروفات في هذا التبويب.
+                    {tab === "salary"
+                      ? "المرتبات في «جدول المرتبات» أسفل هذا الجدول."
+                      : "لا توجد مصروفات في هذا التبويب."}
                   </td>
                 </tr>
               ) : (
@@ -485,7 +506,7 @@ export default function ExpensesManager({
                         <EditableCell
                           value={r.category}
                           type="select"
-                          options={CATEGORY_OPTIONS}
+                          options={linked ? SERVICE_CATEGORY_OPTIONS : CATEGORY_OPTIONS}
                           width={130}
                           onSave={(v) => saveLinked(r, "category", v)}
                         />
@@ -590,6 +611,8 @@ export default function ExpensesManager({
           </table>
         </div>
       </section>
+
+      <SalariesTable rows={salaries} onError={flash} />
 
       <ServicesManager services={services} />
     </div>

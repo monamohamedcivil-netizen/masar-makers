@@ -12,6 +12,7 @@ import {
   type ExpenseCategory,
   type FinanceService,
   type FinanceExpense,
+  type SalaryMonth,
   type FinanceOffer,
   type FinanceOtherIncome,
   type FinancePayment,
@@ -330,6 +331,13 @@ async function loadChatPriceList(
   );
 }
 
+/** «YYYY-MM» + عدد شهور. */
+function addMonths(monthKey: string, n: number): string {
+  const [y, m] = monthKey.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
 export async function getFinanceData(): Promise<FinanceData> {
   await requireAdmin();
   const admin = createAdminClient();
@@ -344,6 +352,7 @@ export async function getFinanceData(): Promise<FinanceData> {
     expensesRes,
     incomeRes,
     servicesRes,
+    salaryMonthsRes,
   ] = await Promise.all([
     admin
       .from("career_paths")
@@ -369,7 +378,20 @@ export async function getFinanceData(): Promise<FinanceData> {
       .select("*")
       .order("month", { ascending: false }),
     admin.from("finance_services").select("*").order("sort_order"),
+    // المرتبات الشهرية (قبل تشغيل ملف SQL الخاص بها يرجع خطأ ونكمل بدونها).
+    admin.from("finance_salary_months").select("expense_id,month,amount,paid_on,notes"),
   ]);
+
+  // مرتب كل شهر المكتوب يدويًا: expense_id → (YYYY-MM → صف)
+  const salaryOverrides = new Map<string, Map<string, Record<string, unknown>>>();
+  if (!salaryMonthsRes.error) {
+    for (const r of (salaryMonthsRes.data ?? []) as Array<Record<string, unknown>>) {
+      const key = String(r.expense_id);
+      const map = salaryOverrides.get(key) ?? new Map<string, Record<string, unknown>>();
+      map.set(String(r.month).slice(0, 7), r);
+      salaryOverrides.set(key, map);
+    }
+  }
 
   const courses = (coursesRes.data ?? []) as Array<Record<string, unknown>>;
 
@@ -442,7 +464,53 @@ export async function getFinanceData(): Promise<FinanceData> {
           stoppedOn: null,
         };
 
-    const totals = computeExpenseTotals(base, today, rates);
+    let totals = computeExpenseTotals(base, today, rates);
+
+    // المرتبات: شهر بشهر من البداية حتى الشهر الحالي (أو شهر التوقف)، بالمبلغ المكتوب لكل شهر
+    // أو المبلغ الشهري الأساسي، فتكون الأرقام في التقارير = جدول المرتبات بالظبط.
+    let salaryMonths: SalaryMonth[] | undefined;
+    if (!service && e.category === "salary" && base.start) {
+      const startKey = String(base.start).slice(0, 7);
+      const stopped = base.running
+        ? today.slice(0, 7)
+        : (e.end_month as string | null)
+          ? String(e.end_month).slice(0, 7)
+          : addMonths(startKey, Math.max(1, num(e.months_count) || 1) - 1);
+      const endKey = stopped < startKey ? startKey : stopped;
+      const overrides = salaryOverrides.get(String(e.id));
+      salaryMonths = [];
+      const byMonth: Record<string, number> = {};
+      const byYear: Record<string, number> = {};
+      let totalAmount = 0;
+      let totalEgp = 0;
+      for (let mk = startKey, guard = 0; mk <= endKey && guard < 600; mk = addMonths(mk, 1), guard++) {
+        const o = overrides?.get(mk);
+        const custom = o?.amount != null && o.amount !== "";
+        const amount = custom ? num(o!.amount) : base.amount;
+        const egp = toEgp(amount, base.currency, rates);
+        salaryMonths.push({
+          month: mk,
+          amount,
+          custom,
+          paid_on: (o?.paid_on as string | null) ?? null,
+          notes: (o?.notes as string | null) ?? null,
+        });
+        totalAmount += amount;
+        totalEgp += egp;
+        byMonth[mk] = Math.round(((byMonth[mk] ?? 0) + egp) * 100) / 100;
+        const y = mk.slice(0, 4);
+        byYear[y] = Math.round(((byYear[y] ?? 0) + egp) * 100) / 100;
+      }
+      salaryMonths.reverse();
+      totals = {
+        ...totals,
+        count: salaryMonths.length,
+        totalAmount: Math.round(totalAmount * 100) / 100,
+        totalEgp: Math.round(totalEgp * 100) / 100,
+        byMonth,
+        byYear,
+      };
+    }
 
     // المصروف اليومي (مثل الإعلانات): الصرف لكل يوم، لحساب فترات العروض باليوم بدل نصيب الشهر.
     let byDay: Record<string, number> | undefined;
@@ -482,6 +550,8 @@ export async function getFinanceData(): Promise<FinanceData> {
       service_name: service ? service.name : null,
       by_month: totals.byMonth,
       by_day: byDay,
+      job_title: (e.job_title as string | null) ?? null,
+      salary_months: salaryMonths,
     };
   });
 
