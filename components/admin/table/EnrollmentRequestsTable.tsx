@@ -18,6 +18,7 @@ import type {
   EnrollmentSource,
   RewardSource,
 } from "@/lib/actions/admin/enrollments";
+import { ACCOUNT_TYPE_LABEL, type AccountType } from "@/lib/accounts/account-type";
 
 import StatusBadge from "./StatusBadge";
 import EnrollmentActionButtons from "./EnrollmentActionButtons";
@@ -54,7 +55,16 @@ export interface EnrollmentRequestRow {
   /** حساب مدرب: سعر المدرب لكل عملة (null = ليس مدربًا). */
   trainerPrice?: Record<string, number> | null;
   trainerPriceAdvanced?: Record<string, number> | null;
+  /** نوع حساب صاحب الطلب: طالب / فريق MM / مدرب / أدمن. */
+  accountType?: AccountType | null;
 }
+
+const ACCOUNT_TYPE_BADGE: Record<AccountType, string> = {
+  student: "bg-slate-100 text-slate-600",
+  instructor: "bg-amber-100 text-amber-800",
+  team: "bg-[#07152E] text-[#F7B548]",
+  admin: "bg-violet-100 text-violet-800",
+};
 
 interface EnrollmentRequestsTableProps {
   requests: EnrollmentRequestRow[];
@@ -564,6 +574,14 @@ export default function EnrollmentRequestsTable({
                                 request.studentPhone
                               }
                             </p>
+                          ) : null}
+
+                          {request.accountType ? (
+                            <span
+                              className={`mt-1.5 inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-black ${ACCOUNT_TYPE_BADGE[request.accountType]}`}
+                            >
+                              {ACCOUNT_TYPE_LABEL[request.accountType]}
+                            </span>
                           ) : null}
                         </div>
                       </div>
