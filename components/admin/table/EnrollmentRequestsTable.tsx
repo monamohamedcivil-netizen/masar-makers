@@ -57,6 +57,10 @@ export interface EnrollmentRequestRow {
   trainerPriceAdvanced?: Record<string, number> | null;
   /** نوع حساب صاحب الطلب: طالب / فريق MM / مدرب / أدمن. */
   accountType?: AccountType | null;
+  /** أعلى رقم إشعار تأخير سداد وصل للطالب (أي كورس، أي وقت). 0 = لم يصله أي إشعار. */
+  lateNoticeMax?: number;
+  /** الكورسات اللي اتبعتله عليها إشعارات تأخير (للتوضيح عند المرور على العلامة). */
+  lateNoticeCourses?: string;
 }
 
 const ACCOUNT_TYPE_BADGE: Record<AccountType, string> = {
@@ -546,6 +550,7 @@ export default function EnrollmentRequestsTable({
                         </div>
 
                         <div>
+                          <div className="flex flex-wrap items-center gap-1.5">
                           {request.userId ? (
                             <Link
                               href={`/admin/students/${request.userId}`}
@@ -560,6 +565,16 @@ export default function EnrollmentRequestsTable({
                                 "طالب بدون اسم"}
                             </p>
                           )}
+                          {request.lateNoticeMax ? (
+                            <span
+                              title={`وصله حتى التنبيه رقم ${request.lateNoticeMax} لتأخر السداد${request.lateNoticeCourses ? ` (${request.lateNoticeCourses})` : ""}`}
+                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-yellow-300 bg-yellow-100 px-2 py-0.5 text-[11px] font-black text-yellow-800"
+                            >
+                              <span aria-hidden>⚠</span>
+                              تنبيه {request.lateNoticeMax}
+                            </span>
+                          ) : null}
+                          </div>
 
                           <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
                             <Mail className="h-3.5 w-3.5" />
