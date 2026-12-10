@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import Script from "next/script";
 
 import Story2Projects from "@/components/landing/story2/Story2Projects";
 import Story2Reviews, { type Story2Review } from "@/components/landing/story2/Story2Reviews";
@@ -12,6 +13,9 @@ import "./story2.css";
 /* صفحة هبوط إعلان القصة 2 «إيه اللي بيميز Masar Makers؟» — هدفها إنشاء حساب على المنصة. */
 
 export const dynamic = "force-dynamic";
+
+// Meta Pixel (نفس بيكسل صفحة Civil 3D): زيارة عند فتح الصفحة، و CompleteRegistration من الفورم بعد نجاح التسجيل.
+const META_PIXEL_ID = "1098434645966341";
 
 export const metadata: Metadata = {
   title: "إيه اللي بيميز Masar Makers؟ | صناع المسار",
@@ -270,6 +274,10 @@ export default async function Story2Page() {
           </div>
         </div>
       </section>
+
+      <Script id="s2-pixel" strategy="afterInteractive">
+        {`!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${META_PIXEL_ID}');fbq('track','PageView');fbq('track','ViewContent',{content_name:'story2'});`}
+      </Script>
 
       <footer className="s2-foot">
         <Link href="/" dir="ltr">
