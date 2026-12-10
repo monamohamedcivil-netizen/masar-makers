@@ -108,7 +108,9 @@ export default function LateNoticeControl({
   const f2 = lateFine(v, LATE_FINE_2, currency);
   const f3 = lateFine(v, LATE_FINE_3, currency);
   const lv = Number(list) || v;
+  // الأكبر: إلغاء الخصم الترويجي أو غرامة 20%.
   const promo = Math.max(0, lv - v);
+  const usePromo = promo > 0 && promo >= f3;
 
   if (!open) {
     return (
@@ -151,7 +153,7 @@ export default function LateNoticeControl({
         <li>3) بعد 4 أيام: إشعار أخير + غرامة 10% = {fmt(f2)} ← {fmt(d + f2)}</li>
         <li>
           4) بعد 6 أيام: إيقاف مؤقت +{" "}
-          {promo > 0
+          {usePromo
             ? `إلغاء الخصم (${fmt(promo)}) ← ${fmt(d + promo)}`
             : `غرامة 20% = ${fmt(f3)} ← ${fmt(d + f3)}`}
         </li>
