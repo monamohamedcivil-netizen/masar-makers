@@ -16,10 +16,17 @@ export const dynamic = "force-dynamic";
 
 function toTableRow(
   request: Awaited<ReturnType<typeof getEnrollmentRequests>>[number],
-  extra: { twoPrices: boolean; suggestion: ListPriceSuggestion | null; accountType: AccountType | null },
+  extra: {
+    twoPrices: boolean;
+    suggestion: ListPriceSuggestion | null;
+    accountType: AccountType | null;
+    lateNotice: { max: number; courses: string } | null;
+  },
 ): EnrollmentRequestRow {
   return {
     accountType: extra.accountType,
+    lateNoticeMax: extra.lateNotice?.max ?? 0,
+    lateNoticeCourses: extra.lateNotice?.courses ?? "",
     twoPrices: extra.twoPrices,
     suggestedListPrice: extra.suggestion?.main ?? {},
     suggestedListPriceAdvanced: extra.suggestion?.advanced ?? {},
@@ -57,7 +64,7 @@ export default async function EnrollmentRequestsPage() {
   const userIds = [
     ...new Set(enrollmentRequests.map((r) => r.userId).filter(Boolean).map(String)),
   ];
-  const [{ data: courseRows }, suggestions, { data: profileRows }] = await Promise.all([
+  const [{ data: courseRows }, suggestions, { data: profileRows }, { data: noticeRows }] = await Promise.all([
     admin.from("courses").select("id,level"),
     suggestListPrices(
       admin,
@@ -73,7 +80,28 @@ export default async function EnrollmentRequestsPage() {
     userIds.length
       ? admin.from("profiles").select("id,role,is_internal").in("id", userIds)
       : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    // إشعارات تأخير السداد اللي اتبعتت فعلًا (stage = عدد الإشعارات اللي وصلت)، بأي حالة.
+    userIds.length
+      ? admin
+          .from("finance_late_notices")
+          .select("user_id,stage,course_title")
+          .in("user_id", userIds)
+          .gt("stage", 0)
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
   ]);
+  const lateNotices = new Map<string, { max: number; courses: string }>();
+  for (const n of (noticeRows ?? []) as Array<Record<string, unknown>>) {
+    const uid = String(n.user_id);
+    const stage = Number(n.stage) || 0;
+    const course = String(n.course_title ?? "").trim();
+    const prev = lateNotices.get(uid);
+    const courses = new Set((prev?.courses ?? "").split("، ").filter(Boolean));
+    if (course) courses.add(course);
+    lateNotices.set(uid, {
+      max: Math.max(prev?.max ?? 0, stage),
+      courses: [...courses].join("، "),
+    });
+  }
   const accountTypes = new Map<string, AccountType>(
     ((profileRows ?? []) as Array<Record<string, unknown>>).map((p) => [
       String(p.id),
@@ -94,6 +122,7 @@ export default async function EnrollmentRequestsPage() {
         isFullProfessionalJourney(r.journeyType),
       suggestion: suggestions.get(r.id) ?? null,
       accountType: r.userId ? accountTypes.get(String(r.userId)) ?? null : null,
+      lateNotice: r.userId ? lateNotices.get(String(r.userId)) ?? null : null,
     }),
   );
 
