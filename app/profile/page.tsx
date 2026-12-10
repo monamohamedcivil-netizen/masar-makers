@@ -652,6 +652,15 @@ export default function ProfilePage() {
                     <option value="United Arab Emirates">
                       الإمارات
                     </option>
+                    <option value="Kuwait">
+                      الكويت
+                    </option>
+                    <option value="Qatar">
+                      قطر
+                    </option>
+                    <option value="Bahrain">
+                      البحرين
+                    </option>
                     <option value="Oman">
                       عُمان
                     </option>

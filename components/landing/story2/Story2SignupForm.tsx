@@ -12,6 +12,12 @@ import { createClient } from "@/lib/supabase/client";
  * ومعاه مصدر الإعلان (utm) في بيانات التسجيل.
  */
 
+declare global {
+  interface Window {
+    fbq?: (...args: unknown[]) => void;
+  }
+}
+
 function readUtm() {
   if (typeof window === "undefined") return {};
   const q = new URLSearchParams(window.location.search);
@@ -111,6 +117,13 @@ export default function Story2SignupForm() {
         );
       }
 
+      // Meta Pixel: تسجيل حساب ناجح فعلًا (مش مجرد زيارة).
+      try {
+        window.fbq?.("track", "CompleteRegistration", { content_name: "story2", status: true });
+      } catch {
+        /* البيكسل محجوب عند بعض الزوار */
+      }
+
       setSuccess(
         "تم إنشاء الحساب بنجاح. أرسلنا رسالة تأكيد إلى بريدك الإلكتروني. افتح الرسالة واضغط على رابط التأكيد.",
       );
@@ -159,6 +172,9 @@ export default function Story2SignupForm() {
             <option value="Saudi Arabia">السعودية</option>
             <option value="Egypt">مصر</option>
             <option value="United Arab Emirates">الإمارات</option>
+            <option value="Kuwait">الكويت</option>
+            <option value="Qatar">قطر</option>
+            <option value="Bahrain">البحرين</option>
             <option value="Oman">عُمان</option>
             <option value="Iraq">العراق</option>
             <option value="Libya">ليبيا</option>
