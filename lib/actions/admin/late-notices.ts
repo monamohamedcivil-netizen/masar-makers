@@ -1,0 +1,134 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+
+import { isInternalAccount } from "@/lib/admin/internal-accounts";
+import { requireAdmin } from "@/lib/auth/require-admin";
+import { LATE_FINE_1, LATE_FINE_2, lateFine } from "@/lib/finance/late-notices-shared";
+import { createAdminClient } from "@/lib/supabase/server";
+
+type Result = { success: boolean; message?: string };
+
+const MISSING_TABLE = "شغّلي ملف 20261210_late_payment_notices.sql في Supabase أولًا.";
+
+function fail(error: unknown): Result {
+  const message = error instanceof Error ? error.message : "حدث خطأ غير متوقع";
+  return {
+    success: false,
+    message: /finance_late_notices|run_late_payment_notices|cancel_late_payment_notices/.test(message)
+      ? MISSING_TABLE
+      : message,
+  };
+}
+
+function refresh() {
+  revalidatePath("/admin/reports");
+  revalidatePath("/admin/dashboard");
+}
+
+/**
+ * يبدأ رحلة الـ 4 إشعارات لطالب متأخر في كورس معيّن (من تاريخ التفعيل):
+ * الإشعار الأول فورًا، ثم كل يومين. الغرامة نسبة من قيمة الاشتراك.
+ */
+export async function startLateNotices(input: {
+  paymentId: string;
+  dueAmount: number;
+  subscriptionValue: number;
+  dueDate?: string | null;
+}): Promise<Result> {
+  try {
+    const { user } = await requireAdmin();
+    const due = Number(input.dueAmount);
+    const value = Number(input.subscriptionValue);
+    if (!Number.isFinite(due) || due <= 0) throw new Error("اكتبي المبلغ المستحق");
+    if (!Number.isFinite(value) || value <= 0) throw new Error("اكتبي قيمة الاشتراك");
+    const dueDate =
+      input.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(input.dueDate) ? input.dueDate : null;
+
+    const admin = createAdminClient();
+    const { data: payment, error } = await admin
+      .from("finance_payments")
+      .select("id,user_id,email,course_id,course_code,currency,student_name,payment_status")
+      .eq("id", input.paymentId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!payment) throw new Error("الدفعة غير موجودة");
+    if (!payment.user_id) throw new Error("الطالب ليس له حساب على المنصة");
+    if (payment.payment_status === "paid") throw new Error("الدفعة مدفوعة بالفعل");
+    if (await isInternalAccount({ userId: payment.user_id, emails: [payment.email] })) throw new Error("حساب فريق — لا تُرسل له إشعارات تأخير");
+
+    // كل دفعات الطالب غير المكتملة في نفس الكورس.
+    let group = admin
+      .from("finance_payments")
+      .select("id")
+      .eq("user_id", payment.user_id)
+      .in("payment_status", ["unpaid", "partial"]);
+    group = payment.course_id ? group.eq("course_id", payment.course_id) : group.eq("id", payment.id);
+    const { data: groupRows } = await group;
+    const paymentIds = [...new Set([payment.id, ...((groupRows ?? []).map((r) => r.id) as string[])])];
+
+    let courseTitle: string | null = payment.course_code ?? null;
+    if (payment.course_id) {
+      const { data: course } = await admin
+        .from("courses")
+        .select("title")
+        .eq("id", payment.course_id)
+        .maybeSingle();
+      courseTitle = course?.title ?? courseTitle;
+    }
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("full_name")
+      .eq("id", payment.user_id)
+      .maybeSingle();
+
+    const currency = String(payment.currency ?? "EGP");
+    const { error: insertError } = await admin.from("finance_late_notices").insert({
+      user_id: payment.user_id,
+      course_id: payment.course_id,
+      course_title: courseTitle,
+      student_name: profile?.full_name || payment.student_name,
+      payment_ids: paymentIds,
+      currency,
+      due_amount: due,
+      due_date: dueDate,
+      subscription_value: value,
+      fine_1: lateFine(value, LATE_FINE_1, currency),
+      fine_2: lateFine(value, LATE_FINE_2, currency),
+      stage: 0,
+      next_at: new Date().toISOString(),
+      status: "active",
+      started_by: user.id,
+    });
+    if (insertError) {
+      if (/duplicate|unique/i.test(insertError.message))
+        throw new Error("فيه رحلة إشعارات شغالة بالفعل للطالب ده في نفس الكورس");
+      throw new Error(insertError.message);
+    }
+
+    // الإشعار الأول فورًا (الباقي يتبعت تلقائيًا كل يومين).
+    const { error: runError } = await admin.rpc("run_late_payment_notices");
+    if (runError) throw new Error(runError.message);
+
+    refresh();
+    return { success: true };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+/** إيقاف الرحلة: لا إشعارات بعد كده، ويرجع الوصول لو كان موقوف. */
+export async function cancelLateNotices(noticeId: string): Promise<Result> {
+  try {
+    await requireAdmin();
+    if (!/^[0-9a-f-]{36}$/i.test(noticeId)) throw new Error("طلب غير صحيح");
+    const { error } = await createAdminClient().rpc("cancel_late_payment_notices", {
+      p_id: noticeId,
+    });
+    if (error) throw new Error(error.message);
+    refresh();
+    return { success: true };
+  } catch (error) {
+    return fail(error);
+  }
+}

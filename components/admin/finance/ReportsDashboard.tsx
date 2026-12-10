@@ -10,6 +10,8 @@ import {
 import CourseMonthMatrix from "./CourseMonthMatrix";
 import ExpenseMonthMatrix from "./ExpenseMonthMatrix";
 import FollowupDoneButton from "./FollowupDoneButton";
+import LateNoticeControl from "./LateNoticeControl";
+import type { LateNoticeState } from "@/lib/finance/late-notices-shared";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(n);
@@ -37,9 +39,11 @@ const monthLabel = (key: string) => {
 export default function ReportsDashboard({
   data,
   registeredStudents = 0,
+  lateNotices = {},
 }: {
   data: FinanceData;
   registeredStudents?: number;
+  lateNotices?: Record<string, LateNoticeState>;
 }) {
   const { payments, expenses, otherIncome, paths } = data;
   const today = new Date().toISOString().slice(0, 10);
@@ -363,7 +367,7 @@ export default function ReportsDashboard({
           <p className="py-6 text-center text-sm text-slate-400">لا توجد متابعات معلّقة.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-right text-xs">
+            <table className="w-full min-w-[960px] text-right text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-[11px] font-black text-slate-500">
                   <th className="p-2">الطالب</th>
@@ -372,6 +376,7 @@ export default function ReportsDashboard({
                   <th className="p-2">المدفوع</th>
                   <th className="p-2">سبب المتابعة / ملاحظات</th>
                   <th className="p-2">موعد المتابعة</th>
+                  <th className="p-2">إشعارات التأخير</th>
                   <th className="p-2" />
                 </tr>
               </thead>
@@ -396,6 +401,9 @@ export default function ReportsDashboard({
                           {p.followup_date}
                           {overdue ? " · مستحقة" : ""}
                         </span>
+                      </td>
+                      <td className="p-2">
+                        <LateNoticeControl paymentId={p.id} state={lateNotices[p.id]} />
                       </td>
                       <td className="p-2">
                         <FollowupDoneButton paymentId={p.id} />

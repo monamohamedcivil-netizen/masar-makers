@@ -1,0 +1,98 @@
+import { createAdminClient } from "@/lib/supabase/server";
+
+import type { LateNoticeRecord, LateNoticeState } from "./late-notices-shared";
+
+type Row = {
+  id: string;
+  user_id: string | null;
+  course_id: string | null;
+  currency: string | null;
+  amount_total: number | string | null;
+  amount_paid: number | string | null;
+  payment_status: string;
+  followup_date: string | null;
+};
+
+const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+/**
+ * حالة «إشعارات التأخير» لكل دفعة في نظام المتابعة:
+ * القيم الافتراضية (المستحق = الباقي من دفعات نفس الطالب في نفس الكورس، وقيمة الاشتراك = إجمالي دفعاتها)
+ * والرحلة الشغالة إن وجدت. لو الجدول لسه ما اتعملش يرجّع {} بدون خطأ.
+ */
+export async function getLateNoticeStates(paymentIds: string[]): Promise<Record<string, LateNoticeState>> {
+  const out: Record<string, LateNoticeState> = {};
+  if (paymentIds.length === 0) return out;
+  try {
+    const admin = createAdminClient();
+    const cols = "id,user_id,course_id,currency,amount_total,amount_paid,payment_status,followup_date";
+    const { data: base } = await admin.from("finance_payments").select(cols).in("id", paymentIds);
+    const rows = (base ?? []) as Row[];
+    const userIds = [...new Set(rows.map((r) => r.user_id).filter(Boolean) as string[])];
+
+    const [{ data: siblings }, noticesRes] = await Promise.all([
+      userIds.length
+        ? admin.from("finance_payments").select(cols).in("user_id", userIds)
+        : Promise.resolve({ data: [] as Row[] }),
+      userIds.length
+        ? admin
+            .from("finance_late_notices")
+            .select("id,user_id,course_id,payment_ids,stage,status,next_at,started_at,due_amount,fine_1,fine_2,currency")
+            .in("user_id", userIds)
+            .in("status", ["active", "suspended"])
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (noticesRes.error) return out; // الجدول لسه ما اتعملش
+
+    const notices = (noticesRes.data ?? []) as Array<
+      LateNoticeRecord & { user_id: string; course_id: string | null; payment_ids: string[] }
+    >;
+
+    for (const r of rows) {
+      const group = ((siblings ?? []) as Row[]).filter(
+        (s) =>
+          s.user_id === r.user_id &&
+          (s.course_id ?? "") === (r.course_id ?? "") &&
+          (s.payment_status === "unpaid" || s.payment_status === "partial"),
+      );
+      const due = group.reduce((t, s) => t + Math.max(0, num(s.amount_total) - num(s.amount_paid)), 0);
+      const value = group.reduce((t, s) => t + num(s.amount_total), 0);
+      const notice =
+        notices.find(
+          (n) =>
+            (n.payment_ids ?? []).includes(r.id) ||
+            (n.user_id === r.user_id && (n.course_id ?? "") === (r.course_id ?? "")),
+        ) ?? null;
+
+      out[r.id] = {
+        blocked: !r.user_id
+          ? "بدون حساب على المنصة"
+          : r.payment_status === "paid"
+            ? "الدفعة مدفوعة"
+            : undefined,
+        defaults: {
+          dueAmount: due,
+          subscriptionValue: value,
+          currency: String(r.currency ?? "EGP"),
+          dueDate: r.followup_date,
+        },
+        notice: notice
+          ? {
+              id: notice.id,
+              stage: Number(notice.stage),
+              status: notice.status,
+              next_at: notice.next_at,
+              started_at: notice.started_at,
+              due_amount: num(notice.due_amount),
+              fine_1: num(notice.fine_1),
+              fine_2: num(notice.fine_2),
+              currency: notice.currency,
+            }
+          : null,
+      };
+    }
+  } catch (error) {
+    console.error("LATE NOTICES STATE ERROR:", error);
+  }
+  return out;
+}

@@ -16,6 +16,8 @@ import {
 
 import AdminPageHeader from "@/components/admin/layout/AdminPageHeader";
 import PushToggle from "@/components/admin/whatsapp/PushToggle";
+import LateNoticeControl from "@/components/admin/finance/LateNoticeControl";
+import { getLateNoticeStates } from "@/lib/finance/late-notices";
 import {
   getInternalAccountUserIds,
   getInternalPaymentMatcher,
@@ -60,6 +62,8 @@ export default async function DashboardPage() {
     followup_reason: string | null;
   }>).filter((f) => !isInternalPayment(f)); // فريق العمل لا يظهر في المتابعات
   const dueFollowups = followups.filter((f) => f.followup_date <= todayIso);
+  // زر تفعيل إشعارات التأخير لكل متابعة مستحقة (غير مفعّل افتراضيًا).
+  const lateNotices = await getLateNoticeStates(dueFollowups.map((f) => f.id));
   const followupPeople = new Set(
     followups.map((f) => (f.student_name ?? f.id).trim()),
   ).size;
@@ -100,11 +104,17 @@ export default async function DashboardPage() {
           </h2>
           <ul className="mt-3 space-y-2 text-sm text-red-900">
             {dueFollowups.map((f) => (
-              <li key={f.id} className="rounded-xl bg-white/70 px-4 py-2">
-                <span className="font-black">{f.student_name ?? "طالب"}</span>
-                {f.course_code ? ` (${f.course_code})` : ""} — موعد المتابعة{" "}
-                {f.followup_date}
-                {f.followup_reason ? ` — الملاحظة: ${f.followup_reason}` : ""}
+              <li
+                key={f.id}
+                className="flex flex-wrap items-start justify-between gap-2 rounded-xl bg-white/70 px-4 py-2"
+              >
+                <span>
+                  <span className="font-black">{f.student_name ?? "طالب"}</span>
+                  {f.course_code ? ` (${f.course_code})` : ""} — موعد المتابعة{" "}
+                  {f.followup_date}
+                  {f.followup_reason ? ` — الملاحظة: ${f.followup_reason}` : ""}
+                </span>
+                <LateNoticeControl paymentId={f.id} state={lateNotices[f.id]} compact />
               </li>
             ))}
           </ul>
