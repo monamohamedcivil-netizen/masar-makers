@@ -142,6 +142,9 @@ export default function LateNoticeControl({
         <li>3) بعد 4 أيام: إشعار أخير ({fmt(d + f1)})</li>
         <li>4) بعد 6 أيام: إيقاف مؤقت + غرامة 10% = {fmt(f2)} ← {fmt(d + f2)}</li>
       </ul>
+      <p className="text-[10px] leading-4 text-slate-500">
+        لو شغّل محاضرتين من الكورس بعد الإنذار، يتبعت الإشعار التالي فورًا، وبعدها كل محاضرة جديدة تبعت التالي أو الإيقاف (المحاضرات المجانية لا تُحسب).
+      </p>
       <div className="flex gap-2">
         <button
           type="button"
