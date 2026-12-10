@@ -4,6 +4,8 @@ import StudentsTable, {
 } from "@/components/admin/table/StudentsTable";
 
 import { getStudentsSummary } from "@/lib/actions/admin/students";
+import { requireAdmin } from "@/lib/auth/require-admin";
+import { comparePassportSources } from "@/lib/dashboard/passport-verify";
 import { isEgyptResident } from "@/lib/pricing/student-currency";
 import { getStudentCurrencies } from "@/lib/pricing/student-currency-store";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -122,7 +124,13 @@ async function getLastSignIns(admin: ReturnType<typeof createAdminClient>) {
   return result;
 }
 
-export default async function StudentsPage() {
+export default async function StudentsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  // فحص مؤقت: /admin/students?verify=passport يقارن الطريقة القديمة والجديدة لحساب النقاط.
+  const verifyMode = (await searchParams)?.verify === "passport";
   // الأدمن يظهر في الجدول (نوع الحساب + الإحصائيات) بدون أن يُحتسب طالبًا.
   const students =
     await getStudentsSummary({ includeAdmins: true });
@@ -159,8 +167,30 @@ export default async function StudentsPage() {
     lastSignInAt: lastSignIns.get(student.userId) ?? null,
   }));
 
+  let verify: Awaited<ReturnType<typeof comparePassportSources>> | null = null;
+  if (verifyMode) {
+    await requireAdmin();
+    verify = await comparePassportSources(students.map((s) => s.userId));
+  }
+
   return (
     <div>
+      {verify ? (
+        <div
+          className={`mb-4 rounded-2xl border p-4 text-sm font-bold ${
+            verify.mismatches.length === 0 && verify.failed === 0
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
+          }`}
+        >
+          فحص النقاط: اتراجع {verify.checked} حساب — فروقات: {verify.mismatches.length} — أخطاء: {verify.failed}
+          {verify.mismatches.slice(0, 30).map((m, i) => (
+            <div key={i} className="mt-1 font-mono text-xs" dir="ltr">
+              {m.userId} · {m.field}: live={JSON.stringify(m.live)} bulk={JSON.stringify(m.bulk)}
+            </div>
+          ))}
+        </div>
+      ) : null}
       <AdminPageHeader
         title="الطلاب"
         description="إدارة جميع الطلاب ومتابعة رحلاتهم التعليمية وإنجازاتهم."

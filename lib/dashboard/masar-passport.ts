@@ -1,3 +1,4 @@
+import { liveSource, type PassportSource } from "./passport-source";
 import { createAdminClient } from "@/lib/supabase/server";
 import {
   buildSharedJourneys,
@@ -326,9 +327,8 @@ async function getMonthlyDrawStats(
     userId?: string | null;
     registryId?: string | null;
   },
+  src: PassportSource = liveSource,
 ) {
-  const supabase =
-    createAdminClient();
 
   let registryId =
     input.registryId?.trim() ||
@@ -342,11 +342,7 @@ async function getMonthlyDrawStats(
     const {
       data: registryRow,
       error: registryError,
-    } = await supabase
-      .from("student_registry")
-      .select("id")
-      .eq("user_id", userId)
-      .maybeSingle();
+    } = await src.registryIdForUser(userId);
 
     if (registryError) {
       console.error(
@@ -362,12 +358,7 @@ async function getMonthlyDrawStats(
   const {
     data: drawRows,
     error: drawError,
-  } = await supabase
-    .from("monthly_draws")
-    .select(
-      "winner_user_id,winner_registry_id,reward_enrollment_id",
-    )
-    .eq("status", "completed");
+  } = await src.completedDraws();
 
   if (drawError) {
     console.error(
@@ -431,32 +422,10 @@ async function getMonthlyDrawStats(
 
 export async function getMasarPassport(
   userId: string,
+  src: PassportSource = liveSource,
 ): Promise<MasarPassportData> {
-  const supabase = createAdminClient();
 
-  const enrollmentResult = await supabase
-    .from("enrollments")
-    .select(`
-      id,
-      course_id,
-      journey_type,
-      action_key,
-      status,
-      progress_percent,
-      imported_progress_percent,
-      split_progress,
-      imported_split_progress,
-      courses (
-  id,
-  slug,
-  title,
-  title_ar,
-  course_code,
-  station_id,
-  level
-)
-    `)
-    .eq("user_id", userId);
+  const enrollmentResult = await src.enrollments(userId);
 
   if (enrollmentResult.error) {
     console.error(
@@ -517,10 +486,7 @@ const stationIds = [
 const stationIconById = new Map<string, string | null>();
 
 if (stationIds.length > 0) {
-  const stationsResult = await supabase
-    .from("course_stations")
-    .select("id,icon_url")
-    .in("id", stationIds);
+  const stationsResult = await src.stations(stationIds);
 
   if (stationsResult.error) {
     console.error(
@@ -547,13 +513,10 @@ if (stationIds.length > 0) {
   let progressRows: ProgressRow[] = [];
 
   if (enrolledCourseIds.length > 0) {
-    const progressResult = await supabase
-      .from("student_course_progress")
-      .select(
-  "course_id,progress_percent",
-)
-      .eq("user_id", userId)
-      .in("course_id", enrolledCourseIds);
+    const progressResult = await src.courseProgress(
+      userId,
+      enrolledCourseIds,
+    );
 
     if (progressResult.error) {
       console.error(
@@ -592,11 +555,8 @@ if (stationIds.length > 0) {
   };
 
   if (enrolledCourseIds.length > 0) {
-    const { data: sharedLessonsData } = await supabase
-      .from("lessons")
-      .select("id,course_id,course_part")
-      .in("course_id", enrolledCourseIds)
-      .eq("status", "published");
+    const { data: sharedLessonsData } =
+      await src.publishedLessons(enrolledCourseIds);
 
     const sharedLessons =
       sharedLessonsData ?? [];
@@ -617,13 +577,10 @@ if (stationIds.length > 0) {
     if (sharedLessonIds.length > 0) {
       const {
         data: sharedLessonProgressData,
-      } = await supabase
-        .from("lesson_progress")
-        .select(
-          "lesson_id,completed,progress_percent",
-        )
-        .eq("user_id", userId)
-        .in("lesson_id", sharedLessonIds);
+      } = await src.lessonProgress(
+        userId,
+        sharedLessonIds,
+      );
 
       sharedLessonProgress =
         sharedLessonProgressData ?? [];
@@ -717,16 +674,10 @@ if (freeLessonIds.length > 0) {
   const {
     data: freeProgressRows,
     error: freeProgressError,
-  } = await supabase
-    .from("lesson_progress")
-    .select(
-      "lesson_id,progress_percent,completed",
-    )
-    .eq("user_id", userId)
-    .in(
-      "lesson_id",
-      freeLessonIds,
-    );
+  } = await src.lessonProgress(
+    userId,
+    freeLessonIds,
+  );
 
   if (freeProgressError) {
     console.error(
@@ -986,16 +937,7 @@ if (freeLessonIds.length > 0) {
 
   const rewardCourses = rewardItems.length;
 
-  const rewardProfileResult = await supabase
-    .from("profiles")
-    .select(`
-      redeemed_rewards,
-      last_reward_course_id,
-      last_reward_course_title,
-      last_reward_redeemed_at
-    `)
-    .eq("id", userId)
-    .maybeSingle();
+  const rewardProfileResult = await src.rewardProfile(userId);
 
   if (rewardProfileResult.error) {
     console.error(
@@ -1042,17 +984,7 @@ if (freeLessonIds.length > 0) {
     rewardProfileResult.data?.last_reward_redeemed_at ??
     null;
 
-  const surveysResult = await supabase
-  .from("student_surveys")
-  .select(
-    "id,course_id,submitted_at,detailed_survey_completed",
-  )
-  .eq("user_id", userId)
-  .not("submitted_at", "is", null)
-  .eq(
-    "detailed_survey_completed",
-    true,
-  );
+  const surveysResult = await src.surveys(userId);
 
   if (surveysResult.error) {
     console.error(
@@ -1072,16 +1004,7 @@ if (freeLessonIds.length > 0) {
       ),
     );
 
-  const projectsResult = await supabase
-    .from("student_projects")
-    .select(`
-      id,
-      enrollment_id,
-      show_on_home,
-      show_on_course
-    `)
-    .eq("user_id", userId)
-    .eq("status", "approved");
+  const projectsResult = await src.projects(userId);
 
   if (projectsResult.error) {
     console.error(
@@ -1101,13 +1024,7 @@ if (freeLessonIds.length > 0) {
       ),
     );
 
-const bonusPointsResult = await supabase
-  .from("student_bonus_points")
-  .select("id,points,reason,point_type,created_at")
-  .eq("user_id", userId)
-  .order("created_at", {
-    ascending: false,
-  });
+const bonusPointsResult = await src.bonusPoints(userId);
 if (bonusPointsResult.error) {
   console.error(
     "Failed to load bonus points:",
@@ -1235,7 +1152,7 @@ const referralCount =
   const monthlyDrawStats =
     await getMonthlyDrawStats({
       userId,
-    });
+    }, src);
 
   const drawWins =
     monthlyDrawStats.wins;
