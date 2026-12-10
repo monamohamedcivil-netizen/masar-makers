@@ -4,6 +4,7 @@ import EnrollmentRequestsTable, {
 } from "@/components/admin/table/EnrollmentRequestsTable";
 
 import { getEnrollmentRequests } from "@/lib/actions/admin/enrollments";
+import { accountTypeOf, type AccountType } from "@/lib/accounts/account-type";
 import {
   isFullProfessionalJourney,
   suggestListPrices,
@@ -15,9 +16,10 @@ export const dynamic = "force-dynamic";
 
 function toTableRow(
   request: Awaited<ReturnType<typeof getEnrollmentRequests>>[number],
-  extra: { twoPrices: boolean; suggestion: ListPriceSuggestion | null },
+  extra: { twoPrices: boolean; suggestion: ListPriceSuggestion | null; accountType: AccountType | null },
 ): EnrollmentRequestRow {
   return {
+    accountType: extra.accountType,
     twoPrices: extra.twoPrices,
     suggestedListPrice: extra.suggestion?.main ?? {},
     suggestedListPriceAdvanced: extra.suggestion?.advanced ?? {},
@@ -52,7 +54,10 @@ export default async function EnrollmentRequestsPage() {
   const admin = createAdminClient();
 
   // كورسات بمرحلتين (المتكامل فيها يُسجَّل بسعرين) + السعر الأصلي المقترح من أسعار الكورس.
-  const [{ data: courseRows }, suggestions] = await Promise.all([
+  const userIds = [
+    ...new Set(enrollmentRequests.map((r) => r.userId).filter(Boolean).map(String)),
+  ];
+  const [{ data: courseRows }, suggestions, { data: profileRows }] = await Promise.all([
     admin.from("courses").select("id,level"),
     suggestListPrices(
       admin,
@@ -64,7 +69,17 @@ export default async function EnrollmentRequestsPage() {
         user_id: r.userId,
       })),
     ),
+    // نوع الحساب (طالب / فريق MM / مدرب / أدمن) تحت اسم صاحب الطلب.
+    userIds.length
+      ? admin.from("profiles").select("id,role,is_internal").in("id", userIds)
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
   ]);
+  const accountTypes = new Map<string, AccountType>(
+    ((profileRows ?? []) as Array<Record<string, unknown>>).map((p) => [
+      String(p.id),
+      accountTypeOf(p.role, p.is_internal),
+    ]),
+  );
   const splitCourses = new Set(
     (courseRows ?? [])
       .filter((c) => String(c.level ?? "").toLowerCase() === "split")
@@ -78,6 +93,7 @@ export default async function EnrollmentRequestsPage() {
         r.enrollmentSource !== "reward" &&
         isFullProfessionalJourney(r.journeyType),
       suggestion: suggestions.get(r.id) ?? null,
+      accountType: r.userId ? accountTypes.get(String(r.userId)) ?? null : null,
     }),
   );
 
