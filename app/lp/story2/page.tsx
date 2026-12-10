@@ -15,7 +15,7 @@ import "./story2.css";
 export const dynamic = "force-dynamic";
 
 // Meta Pixel (نفس بيكسل صفحة Civil 3D): زيارة عند فتح الصفحة، و CompleteRegistration من الفورم بعد نجاح التسجيل.
-const META_PIXEL_ID = "1098434645966341";
+const META_PIXEL_ID = "4537026766517408";
 
 export const metadata: Metadata = {
   title: "إيه اللي بيميز Masar Makers؟ | صناع المسار",
