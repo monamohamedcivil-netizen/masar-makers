@@ -1,6 +1,7 @@
 "use server";
 
-import { getMasarPassportForAdminList } from "@/lib/dashboard/masar-passport";
+import { getMasarPassport } from "@/lib/dashboard/masar-passport";
+import { createBulkPassportSource } from "@/lib/dashboard/passport-source";
 import { revalidatePath } from "next/cache";
 import {
   accountTypeOf,
@@ -858,13 +859,18 @@ lastRewardRedeemedAt: null,
   /*
    * الربط السريع مع نفس نظام النقاط
    * المستخدم في Masar Engineering Passport.
+   * كل البيانات بتتحمّل مرة واحدة (حوالي 11 طلب) بدل ~10 طلبات لكل طالب.
    */
+  const passportSource =
+    await createBulkPassportSource();
+
   await Promise.all(
     rows.map(async (student) => {
       try {
         const passport =
-          await getMasarPassportForAdminList(
+          await getMasarPassport(
             student.userId,
+            passportSource,
           );
 
         student.completedCourses =

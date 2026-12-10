@@ -1,5 +1,6 @@
 "use server";
 
+import { createBulkPassportSource } from "@/lib/dashboard/passport-source";
 import { revalidatePath } from "next/cache";
 import {
   createAdminClient,
@@ -919,9 +920,12 @@ export async function prepareMonthlyDrawParticipants(
 
   let nextTicket = 1;
 
+  // كل بيانات الجواز مرة واحدة لكل المشتركين (بدل ~10 طلبات لكل طالب).
+  const passportSource = await createBulkPassportSource();
+
   for (const profile of eligibleProfiles) {
     try {
-      const passport = await getMasarPassport(profile.id);
+      const passport = await getMasarPassport(profile.id, passportSource);
 
       const points = Math.max(
         0,
