@@ -9,6 +9,8 @@ export interface LateNoticeRecord {
   due_amount: number;
   fine_1: number;
   fine_2: number;
+  fine_3: number;
+  promo_value: number;
   currency: string;
 }
 
@@ -18,14 +20,19 @@ export interface LateNoticeState {
   defaults: {
     dueAmount: number;
     subscriptionValue: number;
+    /** السعر الأصلي قبل خصم العرض الترويجي (لو أكبر من قيمة الاشتراك = فيه خصم يتلغي مع الإشعار الرابع). */
+    listValue: number;
+    promoLabel: string | null;
     currency: string;
     dueDate: string | null;
   };
   notice: LateNoticeRecord | null;
 }
 
+/** الإشعار 2: 5%، الإشعار 3: 10%، الإشعار 4: إلغاء خصم العرض الترويجي أو 20%. */
 export const LATE_FINE_1 = 0.05;
 export const LATE_FINE_2 = 0.1;
+export const LATE_FINE_3 = 0.2;
 
 /** الغرامة كنسبة من قيمة الاشتراك، مقرّبة لأقرب 100 جنيه أو 10 (ريال/دولار). */
 export function lateFine(subscriptionValue: number, rate: number, currency: string) {
