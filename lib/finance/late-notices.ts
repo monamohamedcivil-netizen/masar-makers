@@ -9,6 +9,8 @@ type Row = {
   currency: string | null;
   amount_total: number | string | null;
   amount_paid: number | string | null;
+  list_price: number | string | null;
+  offer_label: string | null;
   payment_status: string;
   followup_date: string | null;
 };
@@ -25,7 +27,8 @@ export async function getLateNoticeStates(paymentIds: string[]): Promise<Record<
   if (paymentIds.length === 0) return out;
   try {
     const admin = createAdminClient();
-    const cols = "id,user_id,course_id,currency,amount_total,amount_paid,payment_status,followup_date";
+    const cols =
+      "id,user_id,course_id,currency,amount_total,amount_paid,list_price,offer_label,payment_status,followup_date";
     const { data: base } = await admin.from("finance_payments").select(cols).in("id", paymentIds);
     const rows = (base ?? []) as Row[];
     const userIds = [...new Set(rows.map((r) => r.user_id).filter(Boolean) as string[])];
@@ -37,7 +40,7 @@ export async function getLateNoticeStates(paymentIds: string[]): Promise<Record<
       userIds.length
         ? admin
             .from("finance_late_notices")
-            .select("id,user_id,course_id,payment_ids,stage,status,next_at,started_at,due_amount,fine_1,fine_2,currency")
+            .select("id,user_id,course_id,payment_ids,stage,status,next_at,started_at,due_amount,fine_1,fine_2,fine_3,promo_value,currency")
             .in("user_id", userIds)
             .in("status", ["active", "suspended"])
         : Promise.resolve({ data: [], error: null }),
@@ -57,6 +60,8 @@ export async function getLateNoticeStates(paymentIds: string[]): Promise<Record<
       );
       const due = group.reduce((t, s) => t + Math.max(0, num(s.amount_total) - num(s.amount_paid)), 0);
       const value = group.reduce((t, s) => t + num(s.amount_total), 0);
+      const list = group.reduce((t, s) => t + num(s.list_price ?? s.amount_total), 0);
+      const promoLabel = group.find((s) => s.offer_label)?.offer_label ?? null;
       const notice =
         notices.find(
           (n) =>
@@ -73,6 +78,8 @@ export async function getLateNoticeStates(paymentIds: string[]): Promise<Record<
         defaults: {
           dueAmount: due,
           subscriptionValue: value,
+          listValue: list,
+          promoLabel,
           currency: String(r.currency ?? "EGP"),
           dueDate: r.followup_date,
         },
@@ -86,6 +93,8 @@ export async function getLateNoticeStates(paymentIds: string[]): Promise<Record<
               due_amount: num(notice.due_amount),
               fine_1: num(notice.fine_1),
               fine_2: num(notice.fine_2),
+              fine_3: num(notice.fine_3),
+              promo_value: num(notice.promo_value),
               currency: notice.currency,
             }
           : null,

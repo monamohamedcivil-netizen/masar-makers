@@ -8,6 +8,7 @@ import { cancelLateNotices, startLateNotices } from "@/lib/actions/admin/late-no
 import {
   LATE_FINE_1,
   LATE_FINE_2,
+  LATE_FINE_3,
   currencyWord,
   lateFine,
   type LateNoticeState,
@@ -15,7 +16,7 @@ import {
 
 const fmt = (n: number) => new Intl.NumberFormat("en-US").format(Math.round(n));
 
-const STAGE_LABELS = ["", "التذكير", "التذكير الثاني + غرامة 5%", "الإشعار الأخير", "إيقاف مؤقت + غرامة 10%"];
+const STAGE_LABELS = ["", "التذكير", "التذكير الثاني + غرامة 5%", "الإشعار الأخير + غرامة 10%", "إيقاف مؤقت + إلغاء الخصم أو غرامة 20%"];
 
 function shortDate(iso: string | null) {
   if (!iso) return "";
@@ -47,6 +48,7 @@ export default function LateNoticeControl({
   const [error, setError] = useState<string | null>(null);
   const [due, setDue] = useState(String(state?.defaults.dueAmount || ""));
   const [value, setValue] = useState(String(state?.defaults.subscriptionValue || ""));
+  const [list, setList] = useState(String(state?.defaults.listValue || state?.defaults.subscriptionValue || ""));
   const [dueDate, setDueDate] = useState(state?.defaults.dueDate ?? "");
 
   if (!state) return null;
@@ -104,6 +106,9 @@ export default function LateNoticeControl({
   const d = Number(due) || 0;
   const f1 = lateFine(v, LATE_FINE_1, currency);
   const f2 = lateFine(v, LATE_FINE_2, currency);
+  const f3 = lateFine(v, LATE_FINE_3, currency);
+  const lv = Number(list) || v;
+  const promo = Math.max(0, lv - v);
 
   if (!open) {
     return (
@@ -133,14 +138,23 @@ export default function LateNoticeControl({
         <input className={inputCls} type="number" min={0} value={value} onChange={(e) => setValue(e.target.value)} />
       </label>
       <label className="block text-[11px] font-bold text-slate-600">
+        السعر الأصلي قبل الخصم ({word}){state.defaults.promoLabel ? ` — ${state.defaults.promoLabel}` : ""}
+        <input className={inputCls} type="number" min={0} value={list} onChange={(e) => setList(e.target.value)} />
+      </label>
+      <label className="block text-[11px] font-bold text-slate-600">
         تاريخ الاستحقاق
         <input className={inputCls} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
       </label>
       <ul className="space-y-0.5 rounded-lg bg-white/70 p-2 text-[11px] leading-5 text-slate-600">
         <li>1) الآن: تذكير بـ {fmt(d)} {word}</li>
         <li>2) بعد يومين: غرامة 5% = {fmt(f1)} ← المطلوب {fmt(d + f1)}</li>
-        <li>3) بعد 4 أيام: إشعار أخير ({fmt(d + f1)})</li>
-        <li>4) بعد 6 أيام: إيقاف مؤقت + غرامة 10% = {fmt(f2)} ← {fmt(d + f2)}</li>
+        <li>3) بعد 4 أيام: إشعار أخير + غرامة 10% = {fmt(f2)} ← {fmt(d + f2)}</li>
+        <li>
+          4) بعد 6 أيام: إيقاف مؤقت +{" "}
+          {promo > 0
+            ? `إلغاء الخصم (${fmt(promo)}) ← ${fmt(d + promo)}`
+            : `غرامة 20% = ${fmt(f3)} ← ${fmt(d + f3)}`}
+        </li>
       </ul>
       <p className="text-[10px] leading-4 text-slate-500">
         بعد الإنذار: المحاضرة الثانية من الكورس تبعت الإشعار التالي فورًا، والثالثة تبعت الإشعار الرابع وتوقف الكورس مباشرة (المحاضرات المجانية لا تُحسب).
@@ -156,6 +170,7 @@ export default function LateNoticeControl({
                 paymentId,
                 dueAmount: d,
                 subscriptionValue: v,
+                listValue: lv,
                 dueDate: dueDate || null,
               });
               if (!r.success) setError(r.message ?? "تعذر التفعيل");
