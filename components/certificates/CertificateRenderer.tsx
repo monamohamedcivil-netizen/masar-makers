@@ -12,6 +12,10 @@ export default function CertificateRenderer({
 }: Props) {
   const template = certificate.templateImage;
 
+  if (certificate.layout === "gratitude") {
+    return <GratitudeCertificate certificate={certificate} />;
+  }
+
   return (
     <div className="overflow-hidden rounded-xl shadow-2xl">
       <div
@@ -81,4 +85,47 @@ minFontSize={16}
 </div>
 </div>
 );
+}
+
+/*
+ * شهادة الامتنان: الاسم الإنجليزي داخل المربع الفاضي، والـ QR فوق يمين،
+ * ورقم الشهادة تحت التاريخ — بنفس آلية شهادات الكورسات (id="certificate-pdf-content").
+ */
+function GratitudeCertificate({ certificate }: Props) {
+  return (
+    <div className="overflow-hidden rounded-xl shadow-2xl">
+      <div
+        id="certificate-pdf-content"
+        className="relative mx-auto aspect-[1.4193/1] w-full max-w-[1400px] overflow-hidden bg-white"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={certificate.templateImage} alt="" className="absolute inset-0 h-full w-full object-contain" />
+
+        {/* اسم الطالب */}
+        <div
+          className="absolute flex items-center justify-center"
+          style={{ top: "35.6%", left: "27%", width: "48%", height: "9.6%" }}
+        >
+          <AutoFitText
+            text={certificate.studentName}
+            maxFontSize={40}
+            minFontSize={16}
+            className="w-full text-center font-black leading-none tracking-wide text-[#07152E] drop-shadow-[0_1px_1px_rgba(0,0,0,0.15)]"
+          />
+        </div>
+
+        {/* QR */}
+        <div className="absolute" style={{ top: "7%", right: "5.6%" }}>
+          <CertificateQRCode value={certificate.qrValue} size={78} />
+        </div>
+
+        {/* رقم الشهادة */}
+        <div className="absolute" style={{ left: "16%", top: "86.2%" }}>
+          <p className="font-black tracking-wide text-[#07152E]" style={{ fontSize: "12px", letterSpacing: "0.5px" }}>
+            {certificate.certificateNumber}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
 }

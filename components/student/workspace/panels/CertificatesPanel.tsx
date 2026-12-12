@@ -21,7 +21,38 @@ import { markCertificateAsViewed } from "@/lib/actions/student/certificates";
 type CertificatesPanelProps = {
   certificates: StudentCertificate[];
   mode?: "student" | "admin";
+  /** تكريم 2026: يظهر البادج فوق الشهادات. */
+  honorTier?: "gold" | "bronze" | null;
 };
+
+const HONOR_BANNER = {
+  gold: {
+    src: "/images/badges/gratitude-gold.webp",
+    title: "بادج الامتنان",
+    text: "تقديرًا لالتزامك وجهودك المخلصة في رحلتك التعليمية، أضفنا «بادج الامتنان» لصفحتك وأصدرنا لك «شهادة الامتنان».",
+    tone: "border-[#F7B548]/50 bg-gradient-to-l from-[#FFF8E1] to-white",
+  },
+  bronze: {
+    src: "/images/badges/encouragement-bronze.webp",
+    title: "بادج التشجيع",
+    text: "تقديرًا لالتزامك ومواصلتك لرحلتك التعليمية، أضفنا «بادج التشجيع» لصفحتك. إنت قربت جدًا من إتمام رحلات مسار تصميم الطرق.",
+    tone: "border-[#B87333]/40 bg-gradient-to-l from-[#FBEFE4] to-white",
+  },
+} as const;
+
+function HonorBanner({ tier }: { tier: "gold" | "bronze" }) {
+  const b = HONOR_BANNER[tier];
+  return (
+    <div dir="rtl" className={`flex items-center gap-4 rounded-2xl border p-4 shadow-sm ${b.tone}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={b.src} alt={b.title} className="h-16 w-16 shrink-0 object-contain drop-shadow sm:h-20 sm:w-20" />
+      <div>
+        <p className="text-base font-black text-[#07152E] sm:text-lg">🎉 {b.title}</p>
+        <p className="mt-1 text-sm font-semibold leading-7 text-slate-600">{b.text}</p>
+      </div>
+    </div>
+  );
+}
 
 const CERTIFICATE_WIDTH = 1123;
 const CERTIFICATE_HEIGHT = 794;
@@ -121,6 +152,7 @@ function CertificatePreview({
 export default function CertificatesPanel({
   certificates,
   mode = "student",
+  honorTier = null,
 }: CertificatesPanelProps) {
   const [selectedCertificate, setSelectedCertificate] =
     useState<StudentCertificate | null>(null);
@@ -157,11 +189,17 @@ const [openedCertificates, setOpenedCertificates] =
 }
   const sortedCertificates = useMemo(
     () =>
-      [...certificates].sort(
-        (first, second) =>
+      [...certificates].sort((first, second) => {
+        // شهادة الامتنان دايمًا أول واحدة، وبعدها الأحدث فالأقدم.
+        const pin =
+          Number(second.kind === "gratitude") -
+          Number(first.kind === "gratitude");
+        if (pin !== 0) return pin;
+        return (
           new Date(second.issuedAt).getTime() -
-          new Date(first.issuedAt).getTime(),
-      ),
+          new Date(first.issuedAt).getTime()
+        );
+      }),
     [certificates],
   );
 
@@ -188,6 +226,8 @@ const [openedCertificates, setOpenedCertificates] =
 
   if (sortedCertificates.length === 0) {
     return (
+      <div className="space-y-4">
+      {honorTier ? <HonorBanner tier={honorTier} /> : null}
       <section
         dir="rtl"
         className="flex min-h-[430px] items-center justify-center rounded-[28px] border border-slate-200 bg-white px-6 py-12 shadow-sm"
@@ -208,6 +248,7 @@ const [openedCertificates, setOpenedCertificates] =
           </p>
         </div>
       </section>
+      </div>
     );
   }
 
@@ -217,6 +258,7 @@ const [openedCertificates, setOpenedCertificates] =
   return (
     <>
       <section dir="rtl" className="space-y-6">
+        {honorTier ? <HonorBanner tier={honorTier} /> : null}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-sm font-bold text-[#F7B548]">

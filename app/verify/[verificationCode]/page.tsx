@@ -44,8 +44,11 @@ export default async function VerifyCertificatePage({
     .eq("id", certificate.id)
     .maybeSingle();
 
+  const isGratitude = certificate.layout === "gratitude";
+
+  // شهادة الامتنان بتيجي من جدول التكريمات، وبترجع بس لو صادرة فعلًا.
   const verified =
-    statusRow?.status === "issued";
+    isGratitude || statusRow?.status === "issued";
 
   return (
     <main
@@ -147,13 +150,19 @@ export default async function VerifyCertificatePage({
 
             <Info
   title={
-    isArabic
-      ? "الكورس"
-      : "Course"
+    isGratitude
+      ? isArabic
+        ? "الشهادة"
+        : "Certificate"
+      : isArabic
+        ? "الكورس"
+        : "Course"
   }
   value={
-    certificate.courseTitle ||
-    certificate.courseTitleEn
+    isGratitude && !isArabic
+      ? certificate.courseTitleEn || certificate.courseTitle
+      : certificate.courseTitle ||
+        certificate.courseTitleEn
   }
 />
 
@@ -164,7 +173,11 @@ export default async function VerifyCertificatePage({
                   : "Certificate Type"
               }
               value={
-                certificate.certificateType ===
+                isGratitude
+                  ? isArabic
+                    ? "تكريم — شهادة الامتنان"
+                    : "Recognition — Certificate of Gratitude"
+                  : certificate.certificateType ===
                 "fundamental"
                   ? isArabic
                     ? "الأساسيات"
