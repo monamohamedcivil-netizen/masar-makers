@@ -384,6 +384,14 @@ export default function AdminNotificationCenter() {
     }
   };
 
+  // فتح قائمة الإشعارات = شافها: تتحول لمقروءة تلقائيًا أول ما تتحمّل.
+  useEffect(() => {
+    if (!open || loading) return;
+    if (!notifications.some((item) => !item.isRead)) return;
+    void markAllAsRead();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, loading, notifications]);
+
   return (
     <div
       ref={containerRef}
