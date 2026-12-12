@@ -80,6 +80,8 @@ export default function NotificationCenter() {
   const [notifications, setNotifications] =
     useState<DisplayNotification[]>([]);
   const [open, setOpen] = useState(false);
+  /* الإشعارات اللي اتعلّمت مقروءة لما القائمة اتفتحت (بتفضل ظاهرة لحد ما القائمة تتقفل). */
+  const [seenIds, setSeenIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionPending, setActionPending] =
     useState(false);
@@ -456,10 +458,14 @@ export default function NotificationCenter() {
     setActionPending(true);
     setError("");
 
-    const marked =
-      await markAsRead(
-        notification.notificationId,
-      );
+    // لو اتعلّمت مقروءة بالفعل لما القائمة اتفتحت، نفتحها على طول.
+    const marked = seenIds.includes(
+      notification.notificationId,
+    )
+      ? true
+      : await markAsRead(
+          notification.notificationId,
+        );
 
     setActionPending(false);
 
@@ -535,6 +541,47 @@ export default function NotificationCenter() {
       setActionPending(false);
     };
 
+  // فتح القائمة = الطالب شاف الإشعارات: تتحول لمقروءة تلقائيًا،
+  // وتفضل ظاهرة قدامه لحد ما يقفل القائمة.
+  useEffect(() => {
+    if (!open || loading) return;
+    const fresh = notifications
+      .map((item) => item.notificationId)
+      .filter((id) => !seenIds.includes(id));
+    if (fresh.length === 0) return;
+
+    setSeenIds((current) => [...current, ...fresh]);
+
+    const supabase = createClient();
+    void Promise.all(
+      fresh.map((id) =>
+        supabase.rpc("mark_my_notification_read", {
+          p_notification_id: id,
+        }),
+      ),
+    ).then((results) => {
+      const failed = results.find((r) => r.error);
+      if (failed?.error) {
+        console.error("Failed to auto-mark notifications as read:", failed.error);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, loading, notifications]);
+
+  // لما القائمة تتقفل نشيل اللي اتقرأ منها.
+  useEffect(() => {
+    if (open || seenIds.length === 0) return;
+    setNotifications((current) =>
+      current.filter((item) => !seenIds.includes(item.notificationId)),
+    );
+    setSeenIds([]);
+  }, [open, seenIds]);
+
+  /* العداد على الجرس: الإشعارات اللي لسه ما اتشافتش. */
+  const unseenCount = notifications.filter(
+    (item) => !seenIds.includes(item.notificationId),
+  ).length;
+
   const notificationPopup = (
     <div
       ref={popupRef}
@@ -596,7 +643,7 @@ export default function NotificationCenter() {
         </button>
       </div>
 
-      {notifications.length >
+      {unseenCount >
         0 && (
         <div
           className={`flex border-b border-[#E7EBF0] px-4 py-2 ${
@@ -733,7 +780,7 @@ export default function NotificationCenter() {
             size={16}
           />
 
-          {notifications.length >
+          {unseenCount >
             0 && (
             <span
               className={`absolute -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-red-500 px-1 text-[9px] font-black text-white ${
@@ -742,10 +789,10 @@ export default function NotificationCenter() {
                   : "-left-1"
               }`}
             >
-              {notifications.length >
+              {unseenCount >
               99
                 ? "99+"
-                : notifications.length}
+                : unseenCount}
             </span>
           )}
         </span>
