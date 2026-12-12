@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 
 import { countrySelectValue, jobSelectValue, typedCountry, typedJob } from "@/lib/countries";
+import { arabicSignUpError, PASSWORD_RULES } from "@/lib/auth/signup-messages";
 import { createClient } from "@/lib/supabase/client";
 
 /*
@@ -73,11 +74,18 @@ export default function Story2SignupForm() {
     if (!/^[A-Za-z][A-Za-z .'-]*$/.test(nameEn))
       return fail("يرجى كتابة الاسم الإنجليزي باستخدام الحروف الإنجليزية فقط.");
     if (!mail) return fail("يرجى إدخال البريد الإلكتروني.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return fail("البريد الإلكتروني غير صحيح. راجع طريقة كتابته.");
     if (!tel) return fail("يرجى إدخال رقم الهاتف.");
+    if (tel.replace(/\D/g, "").length < 8) return fail("رقم الهاتف غير مكتمل. اكتبه مع كود الدولة.");
     if (!ctry) return fail("يرجى اختيار الدولة.");
     if (ctry === "Other") return fail("يرجى كتابة اسم الدولة.");
+    if (!jobTitle.trim()) return fail("يرجى اختيار المسمى الوظيفي.");
     if (jobTitle.trim() === "Other") return fail("يرجى كتابة مسماك الوظيفي.");
-    if (password.length < 8) return fail("يجب ألا تقل كلمة المرور عن 8 أحرف.");
+    if (!experienceLevel) return fail("يرجى اختيار سنوات الخبرة.");
+    if (!specialty) return fail("يرجى اختيار التخصص.");
+    const missing = PASSWORD_RULES.filter((r) => !r.test(password));
+    if (missing.length)
+      return fail(`كلمة المرور لازم يكون فيها: ${missing.map((r) => r.label).join("، ")}.`);
     if (password !== confirmPassword) return fail("كلمتا المرور غير متطابقتين.");
     if (!acceptTerms) return fail("يجب الموافقة على الشروط والأحكام قبل إنشاء الحساب.");
 
@@ -104,12 +112,7 @@ export default function Story2SignupForm() {
         },
       });
 
-      if (signUpError) {
-        if (signUpError.message.toLowerCase().includes("already registered")) {
-          return fail("هذا البريد الإلكتروني مسجل بالفعل. يمكنك تسجيل الدخول.");
-        }
-        return fail(signUpError.message);
-      }
+      if (signUpError) return fail(arabicSignUpError(signUpError.message));
       if (!data.user) return fail("تعذر إنشاء الحساب. حاول مرة أخرى.");
       if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
         return fail(
@@ -140,7 +143,7 @@ export default function Story2SignupForm() {
       setAcceptTerms(false);
       setLoading(false);
     } catch (caught) {
-      fail(caught instanceof Error ? caught.message : "حدث خطأ غير متوقع أثناء إنشاء الحساب.");
+      fail(arabicSignUpError(caught instanceof Error ? caught.message : ""));
     }
   };
 
@@ -195,9 +198,7 @@ export default function Story2SignupForm() {
           ) : null}
         </div>
         <div>
-          <label>
-            المسمى الوظيفي <small>(اختياري)</small>
-          </label>
+          <label>المسمى الوظيفي</label>
           <select value={jobSelectValue(jobTitle)} onChange={(e) => setJobTitle(e.target.value)}>
             <option value="">اختر المسمى الوظيفي</option>
             <option value="Student">طالب</option>
@@ -218,9 +219,7 @@ export default function Story2SignupForm() {
           ) : null}
         </div>
         <div>
-          <label>
-            سنوات الخبرة <small>(اختياري)</small>
-          </label>
+          <label>سنوات الخبرة</label>
           <select value={experienceLevel} onChange={(e) => setExperienceLevel(e.target.value)}>
             <option value="">اختر سنوات الخبرة</option>
             <option value="0-2">أقل من سنتين</option>
@@ -230,9 +229,7 @@ export default function Story2SignupForm() {
           </select>
         </div>
         <div>
-          <label>
-            التخصص <small>(اختياري)</small>
-          </label>
+          <label>التخصص</label>
           <select value={specialty} onChange={(e) => setSpecialty(e.target.value)}>
             <option value="">اختر التخصص</option>
             <option value="Road Design">تصميم الطرق</option>
@@ -245,7 +242,17 @@ export default function Story2SignupForm() {
         </div>
         <div>
           <label>كلمة المرور</label>
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="8 أحرف على الأقل" autoComplete="new-password" />
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="مثال: Masar2026" autoComplete="new-password" />
+          <ul className="s2-pw" aria-live="polite">
+            {PASSWORD_RULES.map((r) => {
+              const ok = r.test(password);
+              return (
+                <li key={r.label} className={ok ? "ok" : ""}>
+                  <span aria-hidden>{ok ? "✓" : "•"}</span> {r.label}
+                </li>
+              );
+            })}
+          </ul>
         </div>
         <div>
           <label>تأكيد كلمة المرور</label>
