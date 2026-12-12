@@ -1,3 +1,4 @@
+import { resolveCourseTemplate } from "@/lib/certificates/template-images";
 import { getGratitudeCertificate } from "@/lib/honors/honors";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
@@ -36,7 +37,7 @@ async function pickEnglishName(data: {
 
 function getCertificateFileCode(
   certificateType: string | null | undefined,
-) {
+): "F" | "A" {
   return certificateType === "fundamental" ? "F" : "A";
 }
 
@@ -156,8 +157,11 @@ export async function getCertificate(
     previewUrl:
       data.preview_url,
 
-    templateImage:
-      `/certificates/templates/${courseCode}/${certificateFileCode}.png`,
+    templateImage: await resolveCourseTemplate(
+      data.course_id,
+      courseCode,
+      certificateFileCode,
+    ),
 
     verificationUrl,
 
@@ -264,8 +268,11 @@ export async function getCertificateByVerificationCode(
     previewUrl:
       data.preview_url,
 
-    templateImage:
-      `/certificates/templates/${courseCode}/${certificateFileCode}.png`,
+    templateImage: await resolveCourseTemplate(
+      data.course_id,
+      courseCode,
+      certificateFileCode,
+    ),
 
     verificationUrl,
 

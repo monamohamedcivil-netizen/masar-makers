@@ -114,6 +114,22 @@ function GratitudeCertificate({ certificate }: Props) {
           />
         </div>
 
+        {/* التاريخ فوق خط Date (بيتكتب أوتوماتيك من تاريخ الإصدار) */}
+        {typeof certificate.metadata?.dateOnCertificate === "string" && certificate.metadata.dateOnCertificate ? (
+          <div
+            className="absolute flex items-end justify-center"
+            style={{ left: "20.2%", width: "14%", top: "73.4%", height: "5.6%" }}
+          >
+            <p
+              className="whitespace-nowrap font-black text-[#07152E]"
+              style={{ fontSize: "23px", letterSpacing: "0.5px", lineHeight: 1 }}
+              dir="ltr"
+            >
+              {certificate.metadata.dateOnCertificate}
+            </p>
+          </div>
+        ) : null}
+
         {/* QR */}
         <div className="absolute" style={{ top: "7%", right: "5.6%" }}>
           <CertificateQRCode value={certificate.qrValue} size={78} />

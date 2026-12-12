@@ -3,7 +3,7 @@ import {
   createAdminClient,
 } from "@/lib/supabase/server";
 import { getMasarPassport } from "@/lib/dashboard/masar-passport";
-import { getPublishedHonor, honorToStudentCertificate } from "@/lib/honors/honors";
+import { getPublishedHonors, honorBadgeTier, honorToStudentCertificate } from "@/lib/honors/honors";
 import { createResourceDownloadToken } from "@/lib/lesson-resources/download-token";
 import type { EnrollmentStatus } from "@/lib/actions/enroll";
 import {
@@ -1046,10 +1046,12 @@ pdfUrl:
   }),
 );
 
-  // تكريم الطالب: شهادة الامتنان بتفضل دايمًا أول شهادة في القائمة.
-  const honor = await getPublishedHonor(userId);
-  const gratitudeCertificate = honor ? honorToStudentCertificate(honor) : null;
-  if (gratitudeCertificate) certificates.unshift(gratitudeCertificate);
+  // تكريمات الطالب: شهادات الامتنان بتفضل دايمًا أول الشهادات في القائمة.
+  const honors = await getPublishedHonors(userId);
+  const gratitudeCertificates = honors
+    .map(honorToStudentCertificate)
+    .filter((c): c is StudentCertificate => c !== null);
+  if (gratitudeCertificates.length) certificates.unshift(...gratitudeCertificates);
 
 
   const surveyRows = surveysResult.error
@@ -3179,7 +3181,7 @@ const surveysRemaining = Math.max(
   return {
     studentName,
     isTrainer: String(profile?.role ?? "").toLowerCase() === "instructor",
-    honorTier: honor?.tier ?? null,
+    honorTier: honorBadgeTier(honors),
     studentEmail,
     studentProfile,
     activeCourses,
