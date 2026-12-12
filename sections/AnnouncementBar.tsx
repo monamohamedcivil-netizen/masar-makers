@@ -338,7 +338,7 @@ const { data, error } = await supabase
                   )}
                   <span className="ms-1 flex">
                   <OffersGiftButton
-                    count={offersState.offers.length}
+                    count={offersState.count}
                     onClick={offersState.show}
                     label={giftLabel}
                     compact
@@ -377,7 +377,7 @@ const { data, error } = await supabase
           {!loading && !item ? (
             <div className="ms-auto flex shrink-0 items-center">
               <OffersGiftButton
-                count={offersState.offers.length}
+                count={offersState.count}
                 onClick={offersState.show}
                 label={giftLabel}
               />
@@ -474,7 +474,7 @@ const { data, error } = await supabase
                 )}
                 <span className="ms-4 flex">
                   <OffersGiftButton
-                    count={offersState.offers.length}
+                    count={offersState.count}
                     onClick={offersState.show}
                     label={giftLabel}
                   />
@@ -486,6 +486,7 @@ const { data, error } = await supabase
       </div>
       <OffersModal
         offers={offersState.offers}
+        gratitude={offersState.gratitude}
         open={offersState.open}
         onClose={offersState.close}
         locale={locale}

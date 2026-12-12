@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
+import GratitudeStage from "@/components/gratitude/GratitudeStage";
+import type { GratitudeView } from "@/lib/gratitude/types";
+
 import type { PopupOffer } from "./useOffers";
 import ImageZoomViewer from "./ImageZoomViewer";
 
@@ -52,11 +55,14 @@ function go(href: string) {
  */
 export default function OffersModal({
   offers,
+  gratitude = null,
   open,
   onClose,
   locale,
 }: {
   offers: PopupOffer[];
+  /** جوائز الامتنان: تظهر كتبويب أول في نفس الشاشة. */
+  gratitude?: GratitudeView | null;
   open: boolean;
   onClose: () => void;
   locale: Locale;
@@ -68,13 +74,18 @@ export default function OffersModal({
   const text = TEXT[locale];
   const rtl = locale === "ar";
   const count = offers.length;
+  // التبويب الظاهر: جوائز الامتنان أولًا لو موجودة.
+  const [view, setView] = useState<"gratitude" | "offers">(gratitude ? "gratitude" : "offers");
 
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
-    if (open) setFront(0);
+    if (open) {
+      setFront(0);
+      setView(gratitude ? "gratitude" : "offers");
+    }
     if (!open) setZoomed(null);
-  }, [open]);
+  }, [open, gratitude]);
 
   useEffect(() => {
     if (!open) return;
@@ -83,6 +94,7 @@ export default function OffersModal({
     const onKey = (event: KeyboardEvent) => {
       if (zoomed) return; // العارض المكبَّر يتعامل مع لوحة المفاتيح
       if (event.key === "Escape") onClose();
+      if (count === 0) return;
       if (event.key === "ArrowRight") setFront((f) => (f + (rtl ? count - 1 : 1)) % count);
       if (event.key === "ArrowLeft") setFront((f) => (f + (rtl ? 1 : count - 1)) % count);
     };
@@ -93,10 +105,15 @@ export default function OffersModal({
     };
   }, [open, onClose, count, rtl, zoomed]);
 
-  if (!mounted || !open || count === 0) return null;
+  if (!mounted || !open || (count === 0 && !gratitude)) return null;
 
+  const showGratitude = !!gratitude && (view === "gratitude" || count === 0);
   const current = offers[front] ?? offers[0];
-  const buttonText = locale === "en" ? current.popup.buttonTextEn || current.popup.buttonText : current.popup.buttonText;
+  const buttonText = current
+    ? locale === "en"
+      ? current.popup.buttonTextEn || current.popup.buttonText
+      : current.popup.buttonText
+    : "";
 
   return createPortal(
     <div
@@ -119,6 +136,35 @@ export default function OffersModal({
           <X size={18} />
         </button>
 
+        {gratitude && count > 0 ? (
+          <div className="mb-4 flex gap-2 rounded-full bg-white/10 p-1">
+            <button
+              type="button"
+              onClick={() => setView("gratitude")}
+              className={`cursor-pointer rounded-full px-4 py-1.5 text-[13px] font-black transition ${
+                showGratitude ? "bg-[#F7B548] text-[#07152E]" : "text-white hover:bg-white/10"
+              }`}
+            >
+              🏅 {locale === "en" ? "Gratitude awards" : "جوائز الامتنان"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("offers")}
+              className={`cursor-pointer rounded-full px-4 py-1.5 text-[13px] font-black transition ${
+                !showGratitude ? "bg-[#F7B548] text-[#07152E]" : "text-white hover:bg-white/10"
+              }`}
+            >
+              🎁 {text.title} ({count})
+            </button>
+          </div>
+        ) : null}
+
+        {showGratitude && gratitude ? (
+          <div className="max-h-[calc(100dvh-120px)] w-full overflow-y-auto overscroll-contain">
+            <GratitudeStage view={gratitude} />
+          </div>
+        ) : current ? (
+        <>
         <p className="mb-3 text-sm font-black text-white/90">
           🎁 {text.title} · {front + 1} {text.of} {count}
         </p>
@@ -210,6 +256,8 @@ export default function OffersModal({
             </button>
           ) : null}
         </div>
+        </>
+        ) : null}
       </div>
 
       {zoomed ? (

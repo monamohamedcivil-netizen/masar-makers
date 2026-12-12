@@ -3,6 +3,8 @@ import Link from "next/link";
 import AdminPageHeader from "@/components/admin/layout/AdminPageHeader";
 import AnnouncementsManager from "@/components/admin/announcements/AnnouncementsManager";
 import CustomEmailComposer from "@/components/admin/announcements/CustomEmailComposer";
+import GratitudeAwardsManager from "@/components/admin/announcements/GratitudeAwardsManager";
+import { getGratitudeAdmin } from "@/lib/actions/admin/gratitude";
 import { getAdminPlatformAnnouncements } from "@/lib/admin/platform-announcements";
 import { listRecentEmailCampaigns } from "@/lib/admin/custom-email";
 import { buildPageOptions } from "@/lib/links/destinations";
@@ -17,6 +19,7 @@ const TABS = [
   { key: "emails", label: "ايميلات" },
   { key: "promos", label: "إعلانات صفحة البداية" },
   { key: "landing", label: "صفحات هبوط الإعلانات" },
+  { key: "gratitude", label: "🏅 جوائز الامتنان" },
 ] as const;
 
 type Row = Record<string, unknown>;
@@ -87,6 +90,12 @@ export default async function AnnouncementsPage({
       {tab === "emails" ? <CustomEmailComposer recentCampaigns={campaigns} /> : null}
       {tab === "promos" ? <LandingPromosSection /> : null}
       {tab === "landing" ? <LandingPagesSection /> : null}
+      {tab === "gratitude" ? <GratitudeTab /> : null}
     </>
   );
+}
+
+async function GratitudeTab() {
+  const { award, missing } = await getGratitudeAdmin();
+  return <GratitudeAwardsManager key={award ? `${award.id}-${award.status}` : "none"} award={award} missing={missing} />;
 }

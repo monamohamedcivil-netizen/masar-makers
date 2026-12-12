@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { getGratitudeView } from "@/lib/actions/gratitude";
+import type { GratitudeView } from "@/lib/gratitude/types";
 import { buildHref } from "@/lib/links/destinations";
 import { parseOfferPopup, type OfferPopupConfig } from "@/lib/offers/types";
 import { createClient } from "@/lib/supabase/client";
@@ -17,6 +19,11 @@ export type PopupOffer = {
   /** الرابط النهائي لزر «استفد بالعرض». */
   href: string;
 };
+
+/** مفتاح «شافها» لجوائز الامتنان: يتغير مع الحالة، فتفتح تلقائيًا مرة عند القفل ومرة عند الكشف. */
+function gratitudeSeenKey(award: GratitudeView) {
+  return `gratitude:${award.season}:${award.revealed ? "revealed" : "closed"}`;
+}
 
 function readSeen(): string[] {
   try {
@@ -48,6 +55,7 @@ export function openOffersScreen() {
  */
 export function useOffers() {
   const [offers, setOffers] = useState<PopupOffer[]>([]);
+  const [gratitude, setGratitude] = useState<GratitudeView | null>(null);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -66,7 +74,15 @@ export function useOffers() {
           .order("display_order", { ascending: true })
           .order("created_at", { ascending: false });
 
-        if (cancelled || error) return;
+        // جوائز الامتنان (من السيرفر حسب حالتها: مقفولة/مباشر/مكشوفة)
+        let award: GratitudeView | null = null;
+        try {
+          award = await getGratitudeView();
+        } catch {
+          award = null;
+        }
+        if (cancelled) return;
+        setGratitude(award);
 
         const list: PopupOffer[] = [];
         for (const row of (data ?? []) as Array<Record<string, unknown>>) {
@@ -81,11 +97,12 @@ export function useOffers() {
           });
         }
 
-        setOffers(list);
+        if (!error) setOffers(list);
 
-        // فتح تلقائي: فقط لو فيه عرض لم يره الزائر من قبل.
+        // فتح تلقائي: فقط لو فيه عرض (أو حالة جديدة لجوائز الامتنان) لم يرها الزائر من قبل.
         const seen = readSeen();
-        if (list.some((offer) => !seen.includes(offer.id))) setOpen(true);
+        const awardKey = award ? gratitudeSeenKey(award) : null;
+        if ((!error && list.some((offer) => !seen.includes(offer.id))) || (awardKey && !seen.includes(awardKey))) setOpen(true);
       } catch {
         /* لا عروض */
       }
@@ -105,8 +122,19 @@ export function useOffers() {
 
   const close = useCallback(() => {
     setOpen(false);
-    writeSeen([...new Set([...readSeen(), ...offers.map((offer) => offer.id)])]);
-  }, [offers]);
+    const keys = offers.map((offer) => offer.id);
+    if (gratitude) keys.push(gratitudeSeenKey(gratitude));
+    writeSeen([...new Set([...readSeen(), ...keys])]);
+  }, [offers, gratitude]);
 
-  return { offers, open: open && offers.length > 0, close, show: () => setOpen(true) };
+  const hasContent = offers.length > 0 || !!gratitude;
+  return {
+    offers,
+    gratitude,
+    /** العدد على علبة الهدايا: العروض + جوائز الامتنان. */
+    count: offers.length + (gratitude ? 1 : 0),
+    open: open && hasContent,
+    close,
+    show: () => setOpen(true),
+  };
 }
