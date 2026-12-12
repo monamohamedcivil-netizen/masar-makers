@@ -34,10 +34,17 @@ export const LATE_FINE_1 = 0.05;
 export const LATE_FINE_2 = 0.1;
 export const LATE_FINE_3 = 0.2;
 
-/** الغرامة كنسبة من قيمة الاشتراك، مقرّبة لأقرب 100 جنيه أو 10 (ريال/دولار). */
-export function lateFine(subscriptionValue: number, rate: number, currency: string) {
+/**
+ * نظام الدفع:
+ * - installments (أقساط): الغرامة من القسط المتأخر، والرابع 20% من القسط.
+ * - single (دفعة واحدة): الغرامة من سعر الاشتراك، والرابع الأكبر بين إلغاء الخصم و20%.
+ */
+export type LatePlan = "installments" | "single";
+
+/** الغرامة كنسبة من المبلغ الأساسي (القسط أو سعر الاشتراك)، مقرّبة لأقرب 100 جنيه أو 10 (ريال/دولار). */
+export function lateFine(baseAmount: number, rate: number, currency: string) {
   const unit = String(currency).toUpperCase() === "EGP" ? 100 : 10;
-  return Math.round((Math.max(0, subscriptionValue) * rate) / unit) * unit;
+  return Math.round((Math.max(0, baseAmount) * rate) / unit) * unit;
 }
 
 export function currencyWord(currency: string) {
