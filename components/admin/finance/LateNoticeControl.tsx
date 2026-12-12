@@ -12,6 +12,7 @@ import {
   currencyWord,
   lateFine,
   type LateNoticeState,
+  type LatePlan,
 } from "@/lib/finance/late-notices-shared";
 
 const fmt = (n: number) => new Intl.NumberFormat("en-US").format(Math.round(n));
@@ -50,6 +51,7 @@ export default function LateNoticeControl({
   const [value, setValue] = useState(String(state?.defaults.subscriptionValue || ""));
   const [list, setList] = useState(String(state?.defaults.listValue || state?.defaults.subscriptionValue || ""));
   const [dueDate, setDueDate] = useState(state?.defaults.dueDate ?? "");
+  const [plan, setPlan] = useState<LatePlan | "">("");
 
   if (!state) return null;
   const currency = state.notice?.currency ?? state.defaults.currency;
@@ -104,13 +106,16 @@ export default function LateNoticeControl({
 
   const v = Number(value) || 0;
   const d = Number(due) || 0;
-  const f1 = lateFine(v, LATE_FINE_1, currency);
-  const f2 = lateFine(v, LATE_FINE_2, currency);
-  const f3 = lateFine(v, LATE_FINE_3, currency);
+  // أقساط (افتراضي لو المستحق أقل من سعر الاشتراك): الغرامة من القسط.
+  // دفعة واحدة: الغرامة من سعر الاشتراك، والرابع الأكبر بين إلغاء الخصم و20%.
+  const activePlan: LatePlan = plan || (d > 0 && d < v ? "installments" : "single");
+  const base = activePlan === "installments" ? d : v;
+  const f1 = lateFine(base, LATE_FINE_1, currency);
+  const f2 = lateFine(base, LATE_FINE_2, currency);
+  const f3 = lateFine(base, LATE_FINE_3, currency);
   const lv = Number(list) || v;
-  // الأكبر: إلغاء الخصم الترويجي أو غرامة 20%.
   const promo = Math.max(0, lv - v);
-  const usePromo = promo > 0 && promo >= f3;
+  const usePromo = activePlan === "single" && promo > 0 && promo >= f3;
 
   if (!open) {
     return (
@@ -131,12 +136,29 @@ export default function LateNoticeControl({
   return (
     <div className="w-[260px] space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-right">
       <p className="text-[11px] font-black text-[#07152E]">رحلة الـ 4 إشعارات (تبدأ الآن)</p>
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-white/70 p-1 text-[11px] font-black">
+        {(["installments", "single"] as const).map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => setPlan(p)}
+            className={`rounded-md px-2 py-1.5 ${activePlan === p ? "bg-[#07152E] text-white" : "text-slate-600 hover:bg-white"}`}
+          >
+            {p === "installments" ? "أقساط" : "دفعة واحدة"}
+          </button>
+        ))}
+      </div>
+      <p className="text-[10px] leading-4 text-slate-500">
+        {activePlan === "installments"
+          ? "الغرامة من القسط المتأخر، والرابع 20% من القسط."
+          : "الغرامة من سعر الاشتراك، والرابع الأكبر بين إلغاء الخصم و20%."}
+      </p>
       <label className="block text-[11px] font-bold text-slate-600">
-        المبلغ المستحق ({word})
+        {activePlan === "installments" ? "القسط المتأخر" : "المبلغ المستحق"} ({word})
         <input className={inputCls} type="number" min={0} value={due} onChange={(e) => setDue(e.target.value)} />
       </label>
       <label className="block text-[11px] font-bold text-slate-600">
-        قيمة الاشتراك في الكورس ({word}) — تُحسب منها الغرامة
+        قيمة الاشتراك في الكورس ({word}){activePlan === "single" ? " — تُحسب منها الغرامة" : ""}
         <input className={inputCls} type="number" min={0} value={value} onChange={(e) => setValue(e.target.value)} />
       </label>
       <label className="block text-[11px] font-bold text-slate-600">
@@ -174,6 +196,7 @@ export default function LateNoticeControl({
                 subscriptionValue: v,
                 listValue: lv,
                 dueDate: dueDate || null,
+                plan: activePlan,
               });
               if (!r.success) setError(r.message ?? "تعذر التفعيل");
               else {

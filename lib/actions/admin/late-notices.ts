@@ -4,18 +4,18 @@ import { revalidatePath } from "next/cache";
 
 import { isInternalAccount } from "@/lib/admin/internal-accounts";
 import { requireAdmin } from "@/lib/auth/require-admin";
-import { LATE_FINE_1, LATE_FINE_2, LATE_FINE_3, lateFine } from "@/lib/finance/late-notices-shared";
+import { LATE_FINE_1, LATE_FINE_2, LATE_FINE_3, lateFine, type LatePlan } from "@/lib/finance/late-notices-shared";
 import { createAdminClient } from "@/lib/supabase/server";
 
 type Result = { success: boolean; message?: string };
 
-const MISSING_TABLE = "شغّلي ملفات 20261210_late_payment_notices.sql و20261211_late_notices_promo.sql في Supabase أولًا.";
+const MISSING_TABLE = "شغّلي ملفات إشعارات التأخير في Supabase أولًا (آخرها 20261213_late_fines_by_plan.sql).";
 
 function fail(error: unknown): Result {
   const message = error instanceof Error ? error.message : "حدث خطأ غير متوقع";
   return {
     success: false,
-    message: /finance_late_notices|run_late_payment_notices|cancel_late_payment_notices|fine_3|list_value|promo_value|promo_label/.test(message)
+    message: /finance_late_notices|run_late_payment_notices|cancel_late_payment_notices|fine_3|list_value|promo_value|promo_label|plan/.test(message)
       ? MISSING_TABLE
       : message,
   };
@@ -28,7 +28,8 @@ function refresh() {
 
 /**
  * يبدأ رحلة الـ 4 إشعارات لطالب متأخر في كورس معيّن (من تاريخ التفعيل):
- * الإشعار الأول فورًا، ثم كل يومين. الغرامة نسبة من قيمة الاشتراك.
+ * الإشعار الأول فورًا، ثم كل يومين.
+ * أقساط: الغرامة نسبة من القسط المتأخر. دفعة واحدة: نسبة من سعر الاشتراك.
  */
 export async function startLateNotices(input: {
   paymentId: string;
@@ -37,6 +38,8 @@ export async function startLateNotices(input: {
   /** السعر الأصلي قبل الخصم (اختياري). لو أكبر من قيمة الاشتراك يتلغي الفرق مع الإشعار الرابع. */
   listValue?: number | null;
   dueDate?: string | null;
+  /** نظام الدفع (الافتراضي: أقساط لو المستحق أقل من سعر الاشتراك). */
+  plan?: LatePlan;
 }): Promise<Result> {
   try {
     const { user } = await requireAdmin();
@@ -48,6 +51,13 @@ export async function startLateNotices(input: {
     const listValue = Number.isFinite(list) && list > 0 ? list : value;
     const dueDate =
       input.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(input.dueDate) ? input.dueDate : null;
+    const plan: LatePlan =
+      input.plan === "installments" || input.plan === "single"
+        ? input.plan
+        : due < value
+          ? "installments"
+          : "single";
+    const base = plan === "installments" ? due : value;
 
     const admin = createAdminClient();
     const { data: payment, error } = await admin
@@ -97,9 +107,10 @@ export async function startLateNotices(input: {
       due_amount: due,
       due_date: dueDate,
       subscription_value: value,
-      fine_1: lateFine(value, LATE_FINE_1, currency),
-      fine_2: lateFine(value, LATE_FINE_2, currency),
-      fine_3: lateFine(value, LATE_FINE_3, currency),
+      fine_1: lateFine(base, LATE_FINE_1, currency),
+      fine_2: lateFine(base, LATE_FINE_2, currency),
+      fine_3: lateFine(base, LATE_FINE_3, currency),
+      plan,
       list_value: listValue,
       promo_value: Math.max(0, listValue - value),
       promo_label: payment.offer_label ?? null,
