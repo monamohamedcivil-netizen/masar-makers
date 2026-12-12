@@ -1,6 +1,6 @@
 "use server";
 
-import { loadLatestGratitudeAward } from "@/lib/gratitude/load";
+import { loadLatestGratitudeAward, WINNER_ENVELOPE_IMAGE } from "@/lib/gratitude/load";
 import { toView, type GratitudeView } from "@/lib/gratitude/types";
 import { createClient } from "@/lib/supabase/server";
 
@@ -30,10 +30,12 @@ export async function getGratitudeView(): Promise<GratitudeView | null> {
     const award = await loadLatestGratitudeAward();
     if (!award || award.status === "draft") return null;
 
-    if (award.status === "revealed") return toView(award, { full: true, canOpen: true, revealed: true });
+    if (award.status === "revealed") {
+      return toView(award, { full: true, canOpen: true, revealed: true, winnerImage: WINNER_ENVELOPE_IMAGE });
+    }
 
     if (award.status === "live" && (await viewerIsAdmin())) {
-      return toView(award, { full: true, canOpen: true, revealed: false });
+      return toView(award, { full: true, canOpen: true, revealed: false, winnerImage: WINNER_ENVELOPE_IMAGE });
     }
 
     return toView(award, { full: false, canOpen: false, revealed: false });

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { requireAdmin } from "@/lib/auth/require-admin";
-import { loadLatestGratitudeAward } from "@/lib/gratitude/load";
+import { loadLatestGratitudeAward, WINNER_ENVELOPE_IMAGE } from "@/lib/gratitude/load";
 import type { GratitudeAward, GratitudeStatus, GratitudeTier } from "@/lib/gratitude/types";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -27,12 +27,12 @@ const lines = (v: unknown, maxItems = 12) =>
     .filter(Boolean)
     .slice(0, maxItems);
 
-export async function getGratitudeAdmin(): Promise<{ award: GratitudeAward | null; missing: boolean }> {
+export async function getGratitudeAdmin(): Promise<{ award: GratitudeAward | null; missing: boolean; winnerImage: string }> {
   await requireAdmin();
   const db = createAdminClient();
   const probe = await db.from("gratitude_awards").select("id").limit(1);
-  if (probe.error) return { award: null, missing: true };
-  return { award: await loadLatestGratitudeAward(), missing: false };
+  if (probe.error) return { award: null, missing: true, winnerImage: WINNER_ENVELOPE_IMAGE };
+  return { award: await loadLatestGratitudeAward(), missing: false, winnerImage: WINNER_ENVELOPE_IMAGE };
 }
 
 export async function saveGratitudeSettings(input: {

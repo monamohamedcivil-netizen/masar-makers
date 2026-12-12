@@ -1,11 +1,10 @@
 /*
- * أيقونات جوائز الامتنان (مؤقتة لحد ما توصل صور البادج النهائية).
- * لما توصل الصور: حطيها في public/images/badges/ واكتبي المسار في BADGE_IMAGES.
+ * أيقونات جوائز الامتنان. البادجات بصور التصميم النهائي (public/images/gratitude).
  */
 
 export const BADGE_IMAGES: { gold: string | null; bronze: string | null } = {
-  gold: null,
-  bronze: null,
+  gold: "/images/gratitude/badge-gold.webp",
+  bronze: "/images/gratitude/badge-bronze.webp",
 };
 
 const PALETTE = {

@@ -42,6 +42,8 @@ export type GratitudeView = Omit<GratitudeAward, "winnerUserId"> & {
   revealed: boolean;
   goldCount: number;
   bronzeCount: number;
+  /** صورة الظرف المفتوح (فيها اسم الفائز) — تُرسل فقط لما يكون مسموح بالفتح. */
+  winnerImage: string;
 };
 
 export const GRATITUDE_STATUS_LABEL: Record<GratitudeStatus, string> = {
@@ -95,7 +97,10 @@ export function rowToAward(row: Record<string, unknown>, memberRows: Array<Recor
   };
 }
 
-export function toView(award: GratitudeAward, opts: { full: boolean; canOpen: boolean; revealed: boolean }): GratitudeView {
+export function toView(
+  award: GratitudeAward,
+  opts: { full: boolean; canOpen: boolean; revealed: boolean; winnerImage?: string },
+): GratitudeView {
   const { winnerUserId: _ignored, ...rest } = award;
   void _ignored;
   const goldCount = award.members.filter((m) => m.tier === "gold").length;
@@ -110,5 +115,6 @@ export function toView(award: GratitudeAward, opts: { full: boolean; canOpen: bo
     revealed: opts.revealed,
     goldCount,
     bronzeCount,
+    winnerImage: opts.full ? opts.winnerImage ?? "" : "",
   };
 }

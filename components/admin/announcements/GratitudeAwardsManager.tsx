@@ -173,7 +173,15 @@ function MemberList({
   );
 }
 
-export default function GratitudeAwardsManager({ award, missing }: { award: GratitudeAward | null; missing: boolean }) {
+export default function GratitudeAwardsManager({
+  award,
+  missing,
+  winnerImage,
+}: {
+  award: GratitudeAward | null;
+  missing: boolean;
+  winnerImage: string;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -230,9 +238,9 @@ export default function GratitudeAwardsManager({ award, missing }: { award: Grat
         bronzeCaption: form.bronzeCaption,
         bronzePrizes: lines(form.bronzePrizes),
       },
-      { full: true, canOpen: true, revealed: false },
+      { full: true, canOpen: true, revealed: false, winnerImage },
     );
-  }, [award, form]);
+  }, [award, form, winnerImage]);
 
   useEffect(() => {
     if (!previewOpen) return;
@@ -298,7 +306,10 @@ export default function GratitudeAwardsManager({ award, missing }: { award: Grat
           <Field label="المكتوب على الظرف">
             <input value={form.envelopeTitle} onChange={set("envelopeTitle")} className={inputCls} />
           </Field>
-          <Field label="الأسباب تحت الظرف" hint="كل سبب في سطر لوحده.">
+          <p className="rounded-xl bg-amber-50 p-3 text-[12px] font-bold leading-6 text-amber-900">
+            الظرف (المقفول والمفتوح) والكارت اللي جواه صور من تصميمك، والأسباب واسم الفائز مكتوبين فيها. الحقول اللي هنا بتتحفظ للإشعارات والإيميلات، ولو غيّرتي التصميم ابعتيلي الصور الجديدة.
+          </p>
+          <Field label="الأسباب" hint="كل سبب في سطر لوحده.">
             <textarea value={form.envelopeReasons} onChange={set("envelopeReasons")} rows={6} className={areaCls} />
           </Field>
         </div>

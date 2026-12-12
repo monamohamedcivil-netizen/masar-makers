@@ -4,6 +4,12 @@ import { createAdminClient } from "@/lib/supabase/server";
 
 import { rowToAward, type GratitudeAward } from "./types";
 
+/**
+ * صورة الظرف المفتوح فيها اسم الفائز، فاسمها مش متوقع ومش مكتوب في كود المتصفح:
+ * السيرفر بيبعتها بس لما الفتح يبقى مسموح (عرض مباشر للأدمن، أو مكشوفة، أو التجربة).
+ */
+export const WINNER_ENVELOPE_IMAGE = "/images/gratitude/envelope-open-wf7k2q.webp";
+
 /** آخر موسم لجوائز الامتنان (بأعضائه). يرجع null لو الجدول مش موجود أو مفيش موسم. */
 export async function loadLatestGratitudeAward(): Promise<GratitudeAward | null> {
   const db = createAdminClient();

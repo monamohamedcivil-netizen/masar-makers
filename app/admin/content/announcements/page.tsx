@@ -96,6 +96,13 @@ export default async function AnnouncementsPage({
 }
 
 async function GratitudeTab() {
-  const { award, missing } = await getGratitudeAdmin();
-  return <GratitudeAwardsManager key={award ? `${award.id}-${award.status}` : "none"} award={award} missing={missing} />;
+  const { award, missing, winnerImage } = await getGratitudeAdmin();
+  return (
+    <GratitudeAwardsManager
+      key={award ? `${award.id}-${award.status}` : "none"}
+      award={award}
+      missing={missing}
+      winnerImage={winnerImage}
+    />
+  );
 }
