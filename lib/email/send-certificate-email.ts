@@ -5,6 +5,10 @@ type Input = {
   email: string;
   certificateId: string;
   courseTitle: string;
+  /** اختياري (شهادة الامتنان): عنوان الإيميل والجملة اللي قبل اسم الشهادة والأيقونة. */
+  subject?: string;
+  intro?: string;
+  icon?: string;
 };
 
 export async function sendCertificateEmail({
@@ -12,6 +16,9 @@ export async function sendCertificateEmail({
   email,
   certificateId,
   courseTitle,
+  subject,
+  intro,
+  icon,
 }: Input) {
   const appUrl =
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
@@ -26,7 +33,7 @@ export async function sendCertificateEmail({
     to: email,
 
     subject:
-      "تم إصدار شهادتك | Masar Makers 🎓",
+      subject ?? "تم إصدار شهادتك | Masar Makers 🎓",
 
     html: `
       <div
@@ -93,7 +100,7 @@ export async function sendCertificateEmail({
                 margin-bottom:14px;
               "
             >
-              🎓
+              ${icon ?? "🎓"}
             </div>
 
             <h2
@@ -114,7 +121,7 @@ export async function sendCertificateEmail({
                 margin:0 0 12px;
               "
             >
-              تم إصدار شهادتك بنجاح في
+              ${intro ?? "تم إصدار شهادتك بنجاح في"}
             </p>
 
             <p

@@ -277,6 +277,7 @@ const averageJourneyProgress =
   pointsToNextLevel={data.passport.pointsToNextLevel}
   locale={locale}
   isTrainer={data.isTrainer === true}
+  honorTier={data.honorTier ?? null}
 />
       </section>
 

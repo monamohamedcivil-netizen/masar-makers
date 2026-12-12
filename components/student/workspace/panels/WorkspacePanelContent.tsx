@@ -156,6 +156,7 @@ export default function WorkspacePanelContent({
   return (
     <CertificatesPanel
       certificates={data.certificates}
+      honorTier={data.honorTier ?? null}
     />
   );
 

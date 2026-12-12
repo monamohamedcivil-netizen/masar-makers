@@ -3,6 +3,7 @@ import {
   createAdminClient,
 } from "@/lib/supabase/server";
 import { getMasarPassport } from "@/lib/dashboard/masar-passport";
+import { getPublishedHonor, honorToStudentCertificate } from "@/lib/honors/honors";
 import { createResourceDownloadToken } from "@/lib/lesson-resources/download-token";
 import type { EnrollmentStatus } from "@/lib/actions/enroll";
 import {
@@ -184,6 +185,8 @@ export type StudentCertificate = {
   primaryColor: string;
   secondaryColor: string;
   isNew: boolean;
+  /** شهادة الامتنان (من التكريمات) — بتظهر دايمًا أول واحدة. */
+  kind?: "course" | "gratitude";
 };
 
 
@@ -205,6 +208,8 @@ export type StudentDashboardData = {
   studentName: string;
   /** حساب مدرب (profiles.role = instructor): شارة مميزة في صفحة رحلاتي التعليمية. */
   isTrainer?: boolean;
+  /** تكريم 2026: بادج الامتنان (ذهبي) أو بادج التشجيع (برونزي). */
+  honorTier?: "gold" | "bronze" | null;
   studentEmail: string;
   studentProfile: {
     fullNameEn: string;
@@ -1040,6 +1045,11 @@ pdfUrl:
     isNew: Boolean(certificate.is_new),
   }),
 );
+
+  // تكريم الطالب: شهادة الامتنان بتفضل دايمًا أول شهادة في القائمة.
+  const honor = await getPublishedHonor(userId);
+  const gratitudeCertificate = honor ? honorToStudentCertificate(honor) : null;
+  if (gratitudeCertificate) certificates.unshift(gratitudeCertificate);
 
 
   const surveyRows = surveysResult.error
@@ -3169,6 +3179,7 @@ const surveysRemaining = Math.max(
   return {
     studentName,
     isTrainer: String(profile?.role ?? "").toLowerCase() === "instructor",
+    honorTier: honor?.tier ?? null,
     studentEmail,
     studentProfile,
     activeCourses,

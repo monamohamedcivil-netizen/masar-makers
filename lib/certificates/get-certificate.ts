@@ -1,3 +1,4 @@
+import { getGratitudeCertificate } from "@/lib/honors/honors";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 import { getStudentRegistrationInfo } from "@/lib/students/registration-info";
@@ -75,7 +76,8 @@ export async function getCertificate(
     .maybeSingle();
 
   if (error || !data) {
-    return null;
+    // شهادة الامتنان (من جدول التكريمات) بنفس مسارات العرض والطباعة.
+    return getGratitudeCertificate({ id: certificateId });
   }
 
   const courseCode =
@@ -199,7 +201,7 @@ export async function getCertificateByVerificationCode(
     .maybeSingle();
 
   if (error || !data) {
-    return null;
+    return getGratitudeCertificate({ verificationCode: normalizedCode });
   }
 
   const courseCode =

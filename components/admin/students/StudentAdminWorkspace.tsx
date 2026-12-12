@@ -187,6 +187,7 @@ export default function StudentAdminWorkspace({
             <CertificatesPanel
               certificates={data.certificates}
               mode="admin"
+              honorTier={data.honorTier ?? null}
             />
           ) : null}
 
