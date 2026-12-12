@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import AuthShell from "@/components/auth/AuthShell";
+import { arabicSignUpError, PASSWORD_RULES } from "@/lib/auth/signup-messages";
 import { createClient } from "@/lib/supabase/client";
 import { countrySelectValue, jobSelectValue, typedCountry, typedJob } from "@/lib/countries";
 
@@ -150,8 +151,20 @@ export default function RegisterPage() {
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(submittedEmail)) {
+      setError("البريد الإلكتروني غير صحيح. راجع طريقة كتابته.");
+      setLoading(false);
+      return;
+    }
+
     if (!submittedPhone) {
       setError("يرجى إدخال رقم الهاتف.");
+      setLoading(false);
+      return;
+    }
+
+    if (submittedPhone.replace(/\D/g, "").length < 8) {
+      setError("رقم الهاتف غير مكتمل. اكتبه مع كود الدولة.");
       setLoading(false);
       return;
     }
@@ -168,14 +181,37 @@ export default function RegisterPage() {
       return;
     }
 
+    if (!jobTitle.trim()) {
+      setError("يرجى اختيار المسمى الوظيفي.");
+      setLoading(false);
+      return;
+    }
+
     if (jobTitle.trim() === "Other") {
       setError("يرجى كتابة مسماك الوظيفي.");
       setLoading(false);
       return;
     }
 
-    if (submittedPassword.length < 8) {
-      setError("يجب ألا تقل كلمة المرور عن 8 أحرف.");
+    if (!experienceLevel) {
+      setError("يرجى اختيار سنوات الخبرة.");
+      setLoading(false);
+      return;
+    }
+
+    if (!specialty) {
+      setError("يرجى اختيار التخصص.");
+      setLoading(false);
+      return;
+    }
+
+    const missingRules = PASSWORD_RULES.filter(
+      (rule) => !rule.test(submittedPassword),
+    );
+    if (missingRules.length) {
+      setError(
+        `كلمة المرور لازم يكون فيها: ${missingRules.map((rule) => rule.label).join("، ")}.`,
+      );
       setLoading(false);
       return;
     }
@@ -224,17 +260,7 @@ export default function RegisterPage() {
 
       if (signUpError) {
         console.error("Supabase signUp error:", signUpError);
-        if (
-          signUpError.message
-            .toLowerCase()
-            .includes("already registered")
-        ) {
-          setError(
-            "هذا البريد الإلكتروني مسجل بالفعل. يمكنك تسجيل الدخول."
-          );
-        } else {
-          setError(signUpError.message);
-        }
+        setError(arabicSignUpError(signUpError.message));
 
         return;
       }
@@ -284,9 +310,9 @@ export default function RegisterPage() {
       );
 
       setError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : "حدث خطأ غير متوقع أثناء إنشاء الحساب."
+        arabicSignUpError(
+          caughtError instanceof Error ? caughtError.message : "",
+        ),
       );
     } finally {
       setLoading(false);
@@ -721,7 +747,7 @@ export default function RegisterPage() {
               onChange={(event) =>
                 setPassword(event.target.value)
               }
-              placeholder="8 أحرف على الأقل"
+              placeholder="مثال: Masar2026"
               className="
                 h-[50px] w-full rounded-2xl
                 border border-[#DCE3EC]
@@ -767,6 +793,24 @@ export default function RegisterPage() {
               )}
             </button>
           </div>
+
+          <ul
+            aria-live="polite"
+            className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] font-bold"
+          >
+            {PASSWORD_RULES.map((rule) => {
+              const ok = rule.test(password);
+              return (
+                <li
+                  key={rule.label}
+                  className={`flex items-center gap-1.5 ${ok ? "text-emerald-700" : "text-slate-400"}`}
+                >
+                  <span aria-hidden>{ok ? "✓" : "•"}</span>
+                  {rule.label}
+                </li>
+              );
+            })}
+          </ul>
         </div>
 
         {/* Confirm Password */}
