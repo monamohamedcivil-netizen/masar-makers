@@ -30,7 +30,7 @@ export const HONOR_BADGE: Record<HonorTier, { src: string; ar: string; en: strin
   bronze: { src: "/images/badges/encouragement-bronze.webp", ar: "بادج التشجيع", en: "Encouragement badge" },
 };
 
-export const GRATITUDE_TEMPLATE = "/certificates/templates/gratitude/gratitude-2026.webp";
+export const GRATITUDE_TEMPLATE = "/certificates/templates/gratitude/gratitude-2026-12-20.webp";
 export const GRATITUDE_TITLE_AR = "شهادة الامتنان";
 export const GRATITUDE_TITLE_EN = "Certificate of Gratitude";
 
