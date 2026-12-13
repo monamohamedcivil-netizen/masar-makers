@@ -374,6 +374,7 @@ export default function ReportsDashboard({
                   <th className="p-2">الكورس</th>
                   <th className="p-2">الحالة</th>
                   <th className="p-2">المدفوع</th>
+                  <th className="p-2">المستحق الآن</th>
                   <th className="p-2">سبب المتابعة / ملاحظات</th>
                   <th className="p-2">موعد المتابعة</th>
                   <th className="p-2">إشعارات التأخير</th>
@@ -389,6 +390,25 @@ export default function ReportsDashboard({
                       <td className="p-2">{p.course_code ? courseName(p.course_code) : "—"}</td>
                       <td className="p-2">{PAYMENT_STATUS_LABELS[p.payment_status]}</td>
                       <td className="p-2">{fmt(p.amount_paid)} {p.currency}</td>
+                      <td className="p-2">
+                        {(() => {
+                          const st = lateNotices[p.id];
+                          const n = st?.notice;
+                          const due = n ? Number(n.current_due ?? n.due_amount) : st?.defaults.dueAmount ?? null;
+                          const fine = n ? Number(n.current_fine ?? 0) : 0;
+                          if (due == null) return "—";
+                          return (
+                            <div className="whitespace-nowrap">
+                              <span className={`font-black ${fine > 0 ? "text-red-700" : "text-[#07152E]"}`}>
+                                {fmt(due)} {n?.currency ?? st?.defaults.currency ?? p.currency}
+                              </span>
+                              {fine > 0 ? (
+                                <span className="block text-[10px] font-bold text-red-600">شامل غرامة {fmt(fine)}</span>
+                              ) : null}
+                            </div>
+                          );
+                        })()}
+                      </td>
                       <td className="max-w-[320px] whitespace-pre-line p-2 text-slate-600">
                         {[p.followup_reason, p.notes].filter(Boolean).join("\n") || "—"}
                       </td>
