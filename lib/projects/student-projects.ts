@@ -8,7 +8,7 @@ import type {
   StudentProjectImage,
 } from "./types";
 
-import { projectMediaUrl } from "./media-url";
+import { projectMediaUrl, projectVideoUrl as buildProjectVideoUrl } from "./media-url";
 import { getStudentRegistrationInfo } from "@/lib/students/registration-info";
 import {
   createAdminClient,
@@ -203,32 +203,16 @@ async function getSignedImageUrl(
   return projectMediaUrl(storagePath);
 }
 
-async function getSignedVideoUrl(
+function getSignedVideoUrl(
+  projectId: string,
   storagePath: string | null | undefined,
   fallbackUrl: string | null | undefined,
 ) {
   if (!storagePath) return fallbackUrl ?? null;
+  if (/^https?:\/\//.test(storagePath)) return storagePath;
 
-  const supabase =
-    createAdminClient();
-
-  const { data, error } =
-    await supabase.storage
-      .from("student-projects")
-      .createSignedUrl(
-        storagePath,
-        60 * 60,
-      );
-
-  if (error) {
-    console.error(
-      "GET SIGNED PROJECT VIDEO URL ERROR:",
-      error.message,
-    );
-    return fallbackUrl ?? null;
-  }
-
-  return data.signedUrl;
+  // الرابط الموقّع بيتجهّز بس لما حد يدوس تشغيل (الفيديو preload="none").
+  return buildProjectVideoUrl(projectId, storagePath);
 }
 
 function normalizeImportedProjectImages(
@@ -467,7 +451,8 @@ export async function getStudentProjects(): Promise<
       );
 
     const projectVideoUrl =
-      await getSignedVideoUrl(
+      getSignedVideoUrl(
+        project.id,
         project.video_storage_path,
         project.video_url,
       );
@@ -648,7 +633,8 @@ export async function getStudentProjectsByUserId(
       );
 
     const projectVideoUrl =
-      await getSignedVideoUrl(
+      getSignedVideoUrl(
+        project.id,
         project.video_storage_path,
         project.video_url,
       );
@@ -871,7 +857,8 @@ export async function getCourseProjects(
       );
 
     const projectVideoUrl =
-      await getSignedVideoUrl(
+      getSignedVideoUrl(
+        project.id,
         project.video_storage_path,
         project.video_url,
       );

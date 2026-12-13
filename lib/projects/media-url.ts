@@ -12,3 +12,19 @@ export function projectMediaUrl(
     storagePath,
   )}`;
 }
+
+/*
+ * رابط فيديو المشروع: مسار داخل المنصة بيجهّز الرابط الموقّع من Supabase
+ * لحظة ما الزائر يدوس تشغيل بس (الفيديو preload="none")، مش مع فتح الصفحة.
+ * الـ ?v= بيتغير لو الفيديو اتغير، علشان المتصفح ما يستخدمش رابط قديم.
+ */
+export function projectVideoUrl(
+  projectId: string,
+  storagePath: string,
+): string {
+  let hash = 0;
+  for (let i = 0; i < storagePath.length; i += 1) {
+    hash = (hash * 31 + storagePath.charCodeAt(i)) | 0;
+  }
+  return `/api/project-video?id=${encodeURIComponent(projectId)}&v=${(hash >>> 0).toString(36)}`;
+}
