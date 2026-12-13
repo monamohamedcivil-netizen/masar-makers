@@ -3,7 +3,7 @@
 import {
   createAdminClient,
 } from "@/lib/supabase/server";
-import { projectMediaUrl } from "./media-url";
+import { projectMediaUrl, projectVideoUrl } from "./media-url";
 import { PROJECT_BUCKET } from "./constants";
 import { getStudentRegistrationInfo } from "@/lib/students/registration-info";
 
@@ -137,7 +137,8 @@ async function getProjectImageUrl(
  * من Supabase (نفس طريقة صفحة الكورس). الفيديو عنده preload="none"، فلا يُحمَّل
  * إلا عند الضغط على تشغيل.
  */
-async function getProjectVideoUrl(
+function getProjectVideoUrl(
+  projectId: string,
   storagePath: string | null,
   videoUrl: string | null,
 ) {
@@ -158,21 +159,8 @@ async function getProjectVideoUrl(
     return normalizedVideoUrl || null;
   }
 
-  const supabase = createAdminClient();
-
-  const { data, error } = await supabase.storage
-    .from(PROJECT_BUCKET)
-    .createSignedUrl(normalizedStoragePath, 60 * 60);
-
-  if (error || !data?.signedUrl) {
-    console.error(
-      "GET HOME PROJECT VIDEO URL ERROR:",
-      error?.message,
-    );
-    return normalizedVideoUrl || null;
-  }
-
-  return data.signedUrl;
+  // الرابط الموقّع بيتجهّز بس لما الزائر يدوس تشغيل (مش مع كل زيارة للصفحة).
+  return projectVideoUrl(projectId, normalizedStoragePath);
 }
 
 function normalizeImportedProjectImages(
@@ -447,7 +435,8 @@ const courseTitle =
       courseTitle,
     );
 
-    const videoUrl = await getProjectVideoUrl(
+    const videoUrl = getProjectVideoUrl(
+      row.id,
       row.video_storage_path,
       row.video_url,
     );
