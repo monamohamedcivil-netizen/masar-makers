@@ -12,6 +12,10 @@ export interface LateNoticeRecord {
   fine_3: number;
   promo_value: number;
   currency: string;
+  /** المستحق الحالي بعد آخر إنذار (شامل الغرامة). */
+  current_due?: number | null;
+  /** الغرامة المضافة حاليًا. */
+  current_fine?: number | null;
 }
 
 export interface LateNoticeState {

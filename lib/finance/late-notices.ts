@@ -38,11 +38,22 @@ export async function getLateNoticeStates(paymentIds: string[]): Promise<Record<
         ? admin.from("finance_payments").select(cols).in("user_id", userIds)
         : Promise.resolve({ data: [] as Row[] }),
       userIds.length
-        ? admin
-            .from("finance_late_notices")
-            .select("id,user_id,course_id,payment_ids,stage,status,next_at,started_at,due_amount,fine_1,fine_2,fine_3,promo_value,currency")
-            .in("user_id", userIds)
-            .in("status", ["active", "suspended"])
+        ? (async () => {
+            const base =
+              "id,user_id,course_id,payment_ids,stage,status,next_at,started_at,due_amount,fine_1,fine_2,fine_3,promo_value,currency";
+            const full = await admin
+              .from("finance_late_notices")
+              .select(`${base},current_due,current_fine`)
+              .in("user_id", userIds)
+              .in("status", ["active", "suspended"]);
+            if (!full.error) return full;
+            // لو أعمدة المستحق الحالي لسه ما اتضافتش
+            return admin
+              .from("finance_late_notices")
+              .select(base)
+              .in("user_id", userIds)
+              .in("status", ["active", "suspended"]);
+          })()
         : Promise.resolve({ data: [], error: null }),
     ]);
     if (noticesRes.error) return out; // الجدول لسه ما اتعملش
