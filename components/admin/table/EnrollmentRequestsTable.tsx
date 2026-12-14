@@ -749,6 +749,10 @@ export default function EnrollmentRequestsTable({
                             suggestedListPriceAdvanced={request.suggestedListPriceAdvanced}
                             trainerPrice={request.trainerPrice ?? null}
                             trainerPriceAdvanced={request.trainerPriceAdvanced ?? null}
+                            totalPrice={
+                              (request.subscriptionPrice ?? 0) +
+                                (request.twoPrices ? request.subscriptionPriceAdvanced ?? 0 : 0) || null
+                            }
                           />
                         </div>
                       </td>

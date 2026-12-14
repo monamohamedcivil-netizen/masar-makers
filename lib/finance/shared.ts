@@ -53,6 +53,8 @@ export interface FinancePayment {
   is_reward?: boolean;
   reward_reason?: string | null;
   reward_date?: string | null;
+  /** دفع كامل / أقساط (نظام الأقساط). */
+  payment_plan?: "full" | "installments";
   created_at: string;
   /** يُحسب تلقائيًا: none = لم يسجّل بالمنصة، registered = له حساب بلا اشتراك نشط بالكورس، enrolled = مشترك. */
   account_status?: "none" | "registered" | "enrolled";

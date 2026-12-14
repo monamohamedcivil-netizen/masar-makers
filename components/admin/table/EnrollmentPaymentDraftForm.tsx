@@ -6,6 +6,12 @@ import { Check, Loader2 } from "lucide-react";
 
 import { saveEnrollmentPaymentDraft } from "@/lib/actions/admin/finance";
 import { PAYMENT_STATUS_LABELS } from "@/lib/finance/shared";
+import {
+  sanitizeInstallments,
+  type InstallmentItem,
+  type PaymentPlan,
+} from "@/lib/finance/installments-shared";
+import InstallmentsEditor from "@/components/admin/finance/InstallmentsEditor";
 
 interface EnrollmentPaymentDraftFormProps {
   enrollmentId: string;
@@ -20,6 +26,8 @@ interface EnrollmentPaymentDraftFormProps {
   /** حساب مدرب: سعر المدرب لكل عملة (يُعرض بجوار السعر الأصلي). */
   trainerPrice?: Record<string, number> | null;
   trainerPriceAdvanced?: Record<string, number> | null;
+  /** قيمة الاشتراك بعد الخصم (الأساسيات + المتقدم) — لتقسيم الأقساط. */
+  totalPrice?: number | null;
 }
 
 const text = (v: unknown) =>
@@ -42,6 +50,7 @@ export default function EnrollmentPaymentDraftForm({
   suggestedListPriceAdvanced = {},
   trainerPrice = null,
   trainerPriceAdvanced = null,
+  totalPrice = null,
 }: EnrollmentPaymentDraftFormProps) {
   const fmt = (v: number | undefined) =>
     v == null ? "—" : new Intl.NumberFormat("en-US").format(v);
@@ -68,6 +77,14 @@ export default function EnrollmentPaymentDraftForm({
     followup_date: text(initial.followup_date),
   });
 
+  // نظام الأقساط: دفع كامل / أقساط (تتنقل لجدول الأقساط عند القبول).
+  const [plan, setPlan] = useState<PaymentPlan>(
+    initial.payment_plan === "installments" ? "installments" : "full",
+  );
+  const [installments, setInstallments] = useState<InstallmentItem[]>(() =>
+    sanitizeInstallments(initial.installments),
+  );
+
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
     setSaved(false);
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -80,9 +97,17 @@ export default function EnrollmentPaymentDraftForm({
       setError("اكتب سبب المتابعة وحدّد موعدها.");
       return;
     }
+    if (plan === "installments" && installments.length === 0) {
+      setError("اختر عدد الأقساط وتاريخ أول قسط واضغط «قسّم».");
+      return;
+    }
 
     startTransition(async () => {
-      const result = await saveEnrollmentPaymentDraft(enrollmentId, form);
+      const result = await saveEnrollmentPaymentDraft(enrollmentId, {
+        ...form,
+        payment_plan: plan,
+        installments: plan === "installments" ? installments : [],
+      });
       if (!result.success) {
         setError(result.message || "تعذر الحفظ");
         return;
@@ -215,6 +240,28 @@ export default function EnrollmentPaymentDraftForm({
             className={inputClass}
           />
         </Field>
+      </div>
+
+      <div className="mt-2">
+        <InstallmentsEditor
+          plan={plan}
+          items={installments}
+          total={totalPrice}
+          currency={currency}
+          onPlanChange={(p) => {
+            setSaved(false);
+            setPlan(p);
+          }}
+          onItemsChange={(items) => {
+            setSaved(false);
+            setInstallments(items);
+          }}
+        />
+        {plan === "installments" ? (
+          <p className="mt-1 text-[10px] font-bold text-slate-500">
+            مع الأقساط: «المدفوع» وحالة الدفع في جدول المدفوعات بيتحسبوا تلقائيًا من الأقساط المعلّمة «مدفوع».
+          </p>
+        ) : null}
       </div>
 
       <div className="mt-2 grid gap-2 sm:grid-cols-[auto_1fr_180px_auto] sm:items-end">

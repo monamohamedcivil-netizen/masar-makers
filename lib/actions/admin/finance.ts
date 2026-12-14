@@ -7,6 +7,8 @@ import { requireAdmin } from "@/lib/auth/require-admin";
 import { getStudentCurrencies, setStudentCurrency } from "@/lib/pricing/student-currency-store";
 import { createAdminClient } from "@/lib/supabase/server";
 import { applyAutoFlags, mapPayment } from "@/lib/finance/queries";
+import { sanitizeInstallments, type InstallmentItem, type PaymentPlan } from "@/lib/finance/installments-shared";
+import { writeInstallments } from "@/lib/finance/installments-store";
 import { computeExpenseTotals } from "@/lib/finance/expense-calc";
 import {
   isFullProfessionalJourney,
@@ -986,6 +988,9 @@ export interface EnrollmentPaymentDraft {
   needs_followup?: boolean;
   followup_date?: string | null;
   followup_reason?: string | null;
+  /** دفع كامل / أقساط (الأقساط تتنقل لجدول الأقساط عند القبول). */
+  payment_plan?: PaymentPlan;
+  installments?: InstallmentItem[];
 }
 
 function sanitizePaymentDraft(
@@ -1014,6 +1019,9 @@ function sanitizePaymentDraft(
     needs_followup: needsFollowup,
     followup_date: needsFollowup ? asDate(input.followup_date) : null,
     followup_reason: needsFollowup ? asText(input.followup_reason) : null,
+    payment_plan: input.payment_plan === "installments" ? "installments" : "full",
+    installments:
+      input.payment_plan === "installments" ? sanitizeInstallments(input.installments) : [],
   };
 }
 
@@ -1029,6 +1037,9 @@ export async function saveEnrollmentPaymentDraft(
 
     if (draft.needs_followup && !(draft.followup_reason && draft.followup_date)) {
       throw new Error("اكتب سبب المتابعة وحدّد موعدها.");
+    }
+    if (draft.payment_plan === "installments" && !draft.installments?.length) {
+      throw new Error("اختر عدد الأقساط وتاريخ أول قسط.");
     }
 
     const { error } = await admin
@@ -1361,15 +1372,32 @@ export async function createPaymentForEnrollment(
       });
     }
 
-    let { error } = await admin.from("finance_payments").insert(rows);
+    let { data: inserted, error } = await admin.from("finance_payments").insert(rows).select("id");
 
     // قبل تطبيق migration 20261028 يقبل الجدول "integrated" / "one_day" فقط.
     if (error?.code === "23514" && !twoRows && rows[0].journey_kind !== "one_day") {
-      ({ error } = await admin
+      ({ data: inserted, error } = await admin
         .from("finance_payments")
-        .insert({ ...rows[0], journey_kind: "integrated" }));
+        .insert({ ...rows[0], journey_kind: "integrated" })
+        .select("id"));
     }
     if (error) throw new Error(error.message);
+
+    // نظام الأقساط: الأقساط المحددة في بيانات الدفع تتسجل وتبدأ تذكيراتها تلقائيًا.
+    if (
+      !isReward &&
+      draft.payment_plan === "installments" &&
+      draft.installments?.length &&
+      inserted?.[0]?.id
+    ) {
+      try {
+        await writeInstallments(admin, String(inserted[0].id), "installments", draft.installments);
+      } catch (err) {
+        throw new Error(
+          `اتسجل الدفع في جدول المدفوعات، لكن الأقساط ما اتحفظتش (${err instanceof Error ? err.message : String(err)}). أضفها من جدول المدفوعات.`,
+        );
+      }
+    }
 
     refresh();
     return { success: true, data: { created: true } };
