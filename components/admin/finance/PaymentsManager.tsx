@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronLeft,
@@ -22,6 +22,8 @@ import {
   updatePayment,
 } from "@/lib/actions/admin/finance";
 import type { FinanceData } from "@/lib/finance/queries";
+import type { InstallmentPaymentPatch } from "@/lib/actions/admin/installments";
+import PaymentInstallmentsPanel from "./PaymentInstallmentsPanel";
 import { applyOfferPercentToAll, saveOfferMeta } from "@/lib/actions/admin/price-table";
 import { computeOfferPerformance, riyadhDate } from "./offer-performance";
 import {
@@ -233,6 +235,13 @@ export default function PaymentsManager(props: Props) {
     setTimeout(() => setMessage(""), 4000);
   };
 
+  // نظام الأقساط: لوحة مفتوحة تحت صف واحد.
+  const [installmentsOpen, setInstallmentsOpen] = useState<string | null>(null);
+  const applyInstallmentPatches = (patches: InstallmentPaymentPatch[]) => {
+    const byId = new Map(patches.map((x) => [x.id, x]));
+    setPayments((prev) => prev.map((p) => (byId.has(p.id) ? { ...p, ...byId.get(p.id)! } : p)));
+  };
+
   const saveCell = async (
     id: string,
     key: string,
@@ -438,6 +447,9 @@ export default function PaymentsManager(props: Props) {
                   <th className="whitespace-nowrap px-2 py-3 text-[11px] font-black text-slate-500">
                     نوع الحساب
                   </th>
+                  <th className="whitespace-nowrap px-2 py-3 text-[11px] font-black text-slate-500">
+                    الدفع
+                  </th>
                   {columns.map((c) => (
                     <th
                       key={c.key}
@@ -457,7 +469,7 @@ export default function PaymentsManager(props: Props) {
                 {visibleRows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={columns.length + 4}
+                      colSpan={columns.length + 5}
                       className="p-10 text-center text-sm text-slate-400"
                     >
                       لا توجد اشتراكات هنا بعد.
@@ -465,8 +477,8 @@ export default function PaymentsManager(props: Props) {
                   </tr>
                 ) : (
                   visibleRows.map((p, idx) => (
+                    <Fragment key={p.id}>
                     <tr
-                      key={p.id}
                       className={`border-b border-slate-100 hover:bg-slate-50/60 ${
                         p.account_status === "none" ? "bg-amber-50/70" : ""
                       }`}
@@ -506,6 +518,24 @@ export default function PaymentsManager(props: Props) {
                           </span>
                         ) : (
                           <span className="text-[10px] font-bold text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-1">
+                        {p.is_reward ? (
+                          <span className="text-[10px] font-bold text-slate-400">—</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setInstallmentsOpen((cur) => (cur === p.id ? null : p.id))}
+                            title="دفع كامل / أقساط"
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-black transition ${
+                              p.payment_plan === "installments"
+                                ? "bg-[#07152E] text-[#F7B548]"
+                                : "border border-slate-200 bg-white text-slate-500 hover:border-[#F7B548]"
+                            } ${installmentsOpen === p.id ? "ring-2 ring-[#F7B548]" : ""}`}
+                          >
+                            {p.payment_plan === "installments" ? "أقساط" : "كامل"}
+                          </button>
                         )}
                       </td>
                       {columns.map((c) => (
@@ -553,6 +583,20 @@ export default function PaymentsManager(props: Props) {
                         </button>
                       </td>
                     </tr>
+                    {installmentsOpen === p.id ? (
+                      <tr className="border-b border-slate-100 bg-amber-50/30">
+                        <td colSpan={columns.length + 5} className="px-5 py-3">
+                          <div className="sticky right-5 max-w-[calc(100vw-22rem)]">
+                            <PaymentInstallmentsPanel
+                              paymentId={p.id}
+                              studentName={p.student_name}
+                              onSaved={applyInstallmentPatches}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    ) : null}
+                    </Fragment>
                   ))
                 )}
               </tbody>
