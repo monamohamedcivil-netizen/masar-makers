@@ -464,7 +464,10 @@ export async function getFinanceData(): Promise<FinanceData> {
           stoppedOn: null,
         };
 
-    let totals = computeExpenseTotals(base, today, rates);
+    // سعر التحويل المكتوب في الصف نفسه (يوم الخصم) له الأولوية على السعر العام.
+    const fxRate = !service && num(e.fx_rate) > 0 ? num(e.fx_rate) : null;
+    const rowRates = fxRate ? { ...rates, [base.currency]: fxRate } : rates;
+    let totals = computeExpenseTotals(base, today, rowRates);
 
     // المرتبات: شهر بشهر من البداية حتى الشهر الحالي (أو شهر التوقف)، بالمبلغ المكتوب لكل شهر
     // أو المبلغ الشهري الأساسي، فتكون الأرقام في التقارير = جدول المرتبات بالظبط.
@@ -487,7 +490,7 @@ export async function getFinanceData(): Promise<FinanceData> {
         const o = overrides?.get(mk);
         const custom = o?.amount != null && o.amount !== "";
         const amount = custom ? num(o!.amount) : base.amount;
-        const egp = toEgp(amount, base.currency, rates);
+        const egp = toEgp(amount, base.currency, rowRates);
         salaryMonths.push({
           month: mk,
           amount,
@@ -515,7 +518,7 @@ export async function getFinanceData(): Promise<FinanceData> {
     // المصروف اليومي (مثل الإعلانات): الصرف لكل يوم، لحساب فترات العروض باليوم بدل نصيب الشهر.
     let byDay: Record<string, number> | undefined;
     if (base.period === "daily") {
-      const perCharge = toEgp(base.amount, base.currency, rates);
+      const perCharge = toEgp(base.amount, base.currency, rowRates);
       byDay = {};
       for (const d of expenseCharges(base, today)) {
         byDay[d] = Math.round(((byDay[d] ?? 0) + perCharge) * 100) / 100;
@@ -540,6 +543,7 @@ export async function getFinanceData(): Promise<FinanceData> {
       monthly_amount: base.amount,
       total_amount: totals.totalAmount,
       total_egp: totals.totalEgp,
+      fx_rate: fxRate,
       notes: (e.notes as string | null) ?? null,
       category: service
         ? service.category
