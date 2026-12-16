@@ -10,6 +10,7 @@ import {
   toEgp,
   type BillingPeriod,
   type ExpenseCategory,
+  type ExpenseCharge,
   type FinanceService,
   type FinanceExpense,
   type SalaryMonth,
@@ -353,6 +354,7 @@ export async function getFinanceData(): Promise<FinanceData> {
     incomeRes,
     servicesRes,
     salaryMonthsRes,
+    chargesRes,
   ] = await Promise.all([
     admin
       .from("career_paths")
@@ -380,7 +382,31 @@ export async function getFinanceData(): Promise<FinanceData> {
     admin.from("finance_services").select("*").order("sort_order"),
     // المرتبات الشهرية (قبل تشغيل ملف SQL الخاص بها يرجع خطأ ونكمل بدونها).
     admin.from("finance_salary_months").select("expense_id,month,amount,paid_on,notes"),
+    // الخصومات الفعلية لكل مصروف (قبل تشغيل ملف SQL الخاص بها يرجع خطأ ونكمل بدونها).
+    admin
+      .from("finance_expense_charges")
+      .select("id,expense_id,charge_date,amount,currency,fx_rate,amount_egp,note,source_ref")
+      .order("charge_date", { ascending: true }),
   ]);
+
+  const chargesByExpense = new Map<string, ExpenseCharge[]>();
+  if (!chargesRes.error) {
+    for (const r of (chargesRes.data ?? []) as Array<Record<string, unknown>>) {
+      const key = String(r.expense_id);
+      const list = chargesByExpense.get(key) ?? [];
+      list.push({
+        id: String(r.id),
+        charge_date: String(r.charge_date).slice(0, 10),
+        amount: num(r.amount),
+        currency: String(r.currency ?? "USD"),
+        fx_rate: r.fx_rate == null ? null : num(r.fx_rate),
+        amount_egp: num(r.amount_egp),
+        note: (r.note as string | null) ?? null,
+        source_ref: (r.source_ref as string | null) ?? null,
+      });
+      chargesByExpense.set(key, list);
+    }
+  }
 
   // مرتب كل شهر المكتوب يدويًا: expense_id → (YYYY-MM → صف)
   const salaryOverrides = new Map<string, Map<string, Record<string, unknown>>>();
@@ -515,9 +541,45 @@ export async function getFinanceData(): Promise<FinanceData> {
       };
     }
 
+    // الخصومات الفعلية: لو موجودة، هي المرجع الوحيد للإجمالي والشهور (بدل «المبلغ كل دورة»)
+    // علشان نفس الخدمة ما تتحسبش مرتين.
+    const charges = e.category === "salary" ? undefined : chargesByExpense.get(String(e.id));
+    let chargeCurrency: string | null = null;
+    let chargeRange: { first: string; last: string } | null = null;
+    if (charges && charges.length > 0) {
+      const byMonth: Record<string, number> = {};
+      const byYear: Record<string, number> = {};
+      let totalEgp = 0;
+      let totalAmount = 0;
+      const currencies = new Set(charges.map((c) => c.currency));
+      for (const c of charges) {
+        totalEgp += c.amount_egp;
+        totalAmount += c.amount;
+        const mk = c.charge_date.slice(0, 7);
+        byMonth[mk] = Math.round(((byMonth[mk] ?? 0) + c.amount_egp) * 100) / 100;
+        const y = c.charge_date.slice(0, 4);
+        byYear[y] = Math.round(((byYear[y] ?? 0) + c.amount_egp) * 100) / 100;
+      }
+      chargeCurrency = currencies.size === 1 ? charges[0].currency : "EGP";
+      chargeRange = { first: charges[0].charge_date, last: charges[charges.length - 1].charge_date };
+      totals = {
+        ...totals,
+        count: charges.length,
+        totalAmount: Math.round((currencies.size === 1 ? totalAmount : totalEgp) * 100) / 100,
+        totalEgp: Math.round(totalEgp * 100) / 100,
+        byMonth,
+        byYear,
+      };
+    }
+
     // المصروف اليومي (مثل الإعلانات): الصرف لكل يوم، لحساب فترات العروض باليوم بدل نصيب الشهر.
     let byDay: Record<string, number> | undefined;
-    if (base.period === "daily") {
+    if (charges && charges.length > 0) {
+      byDay = {};
+      for (const c of charges) {
+        byDay[c.charge_date] = Math.round(((byDay[c.charge_date] ?? 0) + c.amount_egp) * 100) / 100;
+      }
+    } else if (base.period === "daily") {
       const perCharge = toEgp(base.amount, base.currency, rowRates);
       byDay = {};
       for (const d of expenseCharges(base, today)) {
@@ -534,12 +596,16 @@ export async function getFinanceData(): Promise<FinanceData> {
     return {
       id: String(e.id),
       payee: service ? service.name : String(e.payee),
-      start_month: base.start,
-      end_month: service
-        ? service.stopped_on
-        : ((e.end_month as string | null) ?? null),
+      start_month: chargeRange ? chargeRange.first : base.start,
+      end_month: chargeRange
+        ? base.running
+          ? null
+          : chargeRange.last
+        : service
+          ? service.stopped_on
+          : ((e.end_month as string | null) ?? null),
       months_count: totals.count,
-      currency: base.currency,
+      currency: chargeCurrency ?? base.currency,
       monthly_amount: base.amount,
       total_amount: totals.totalAmount,
       total_egp: totals.totalEgp,
@@ -556,6 +622,7 @@ export async function getFinanceData(): Promise<FinanceData> {
       by_day: byDay,
       job_title: (e.job_title as string | null) ?? null,
       salary_months: salaryMonths,
+      charges,
     };
   });
 

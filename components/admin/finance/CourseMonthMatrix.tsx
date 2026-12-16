@@ -112,9 +112,12 @@ export default function CourseMonthMatrix({
       return t;
     };
 
+    const isOneDay = (k: string) => meta.get(k)!.journey === "رحلة يوم واحد";
     const rowKeys = [...grid.keys()].sort((a, b) => {
       const ma = meta.get(a)!;
       const mb = meta.get(b)!;
+      // رحلات اليوم الواحد كلها في آخر الجدول ورا بعض (منى 16/12/2026)
+      if (isOneDay(a) !== isOneDay(b)) return isOneDay(a) ? 1 : -1;
       if (ma.course !== mb.course) {
         // الكورس الأعلى دخلًا أولًا
         const courseIncome = (c: string) =>
@@ -208,16 +211,30 @@ export default function CourseMonthMatrix({
                 </tr>
               </thead>
               <tbody>
-                {model.rowKeys.map((key) => {
+                {model.rowKeys.map((key, i) => {
                   const m = model.meta.get(key)!;
                   const row = model.grid.get(key)!;
                   const total = model.rowTotal(key);
+                  const oneDay = m.journey === "رحلة يوم واحد";
+                  const firstOneDay =
+                    oneDay && (i === 0 || model.meta.get(model.rowKeys[i - 1])!.journey !== "رحلة يوم واحد");
                   return (
-                    <tr key={key} className="border-t border-slate-100">
-                      <td className="p-2 text-right font-black text-[#07152E]">
+                    <tr
+                      key={key}
+                      className={`border-t ${
+                        oneDay ? "border-sky-100 bg-sky-50" : "border-slate-100"
+                      } ${firstOneDay ? "border-t-4 border-t-sky-300" : ""}`}
+                    >
+                      <td
+                        className={`p-2 text-right font-black text-[#07152E] ${
+                          oneDay ? "border-r-4 border-r-sky-400" : ""
+                        }`}
+                      >
                         {courseName(m.course)}
                       </td>
-                      <td className="p-2 font-bold text-slate-600">{m.journey}</td>
+                      <td className={`p-2 font-bold ${oneDay ? "text-sky-700" : "text-slate-600"}`}>
+                        {m.journey}
+                      </td>
                       <td className="bg-slate-50 p-2 font-black">
                         {fmt(total.income)}
                         <span className="block text-[10px] font-bold text-slate-500">

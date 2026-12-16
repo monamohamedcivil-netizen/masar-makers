@@ -648,6 +648,9 @@ export async function saveExpense(
       );
     }
 
+    // لو المصروف له خصومات فعلية: الإجمالي يرجع يتحسب منها (مش من المبلغ كل دورة).
+    if (id) await admin.rpc("expense_charges_sync", { p_expense_id: id });
+
     refresh();
     return { success: true, data: { id: String(data.id) } };
   } catch (error) {
@@ -815,6 +818,67 @@ export async function deleteExpense(id: string): Promise<FinanceActionResult> {
       .from("finance_expenses")
       .delete()
       .eq("id", id);
+    if (error) throw new Error(error.message);
+    refresh();
+    return { success: true };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+/* ============================ الخصومات الفعلية لكل مصروف ============================ */
+
+const CHARGES_MISSING = "شغّلي ملف 20261217_expense_charges.sql في Supabase أولًا.";
+
+/**
+ * يضيف / يعدّل خصم فعلي لمصروف: التاريخ، المبلغ، العملة، سعر التحويل يوم الخصم، ملاحظة.
+ * المبلغ بالجنيه وإجمالي المصروف بيتحسبوا تلقائيًا في قاعدة البيانات.
+ */
+export async function saveExpenseCharge(
+  expenseId: string,
+  chargeId: string | null,
+  input: Record<string, unknown>,
+): Promise<FinanceActionResult<{ id: string }>> {
+  try {
+    await requireAdmin();
+    const admin = createAdminClient();
+    const row: Record<string, unknown> = {};
+    if ("charge_date" in input || !chargeId) {
+      const d = asDate(input.charge_date);
+      if (!d) throw new Error("اكتبي تاريخ الخصم.");
+      row.charge_date = d;
+    }
+    if ("amount" in input || !chargeId) {
+      const a = asNumber(input.amount);
+      if (!(a > 0)) throw new Error("اكتبي مبلغ الخصم.");
+      row.amount = a;
+    }
+    if ("currency" in input || !chargeId) row.currency = normalizeCurrency(input.currency);
+    if ("fx_rate" in input) {
+      const fx = input.fx_rate === "" || input.fx_rate == null ? null : Number(input.fx_rate);
+      row.fx_rate = fx && Number.isFinite(fx) && fx > 0 ? fx : null;
+    }
+    if ("note" in input) row.note = asText(input.note);
+
+    const query = chargeId
+      ? admin.from("finance_expense_charges").update(row).eq("id", chargeId).eq("expense_id", expenseId)
+      : admin.from("finance_expense_charges").insert({ ...row, expense_id: expenseId });
+    const { data, error } = await query.select("id").single();
+    if (error) throw new Error(/finance_expense_charges/.test(error.message) ? CHARGES_MISSING : error.message);
+    refresh();
+    return { success: true, data: { id: String(data.id) } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function deleteExpenseCharge(chargeId: string): Promise<FinanceActionResult> {
+  try {
+    await requireAdmin();
+    const { error } = await createAdminClient()
+      .from("finance_expense_charges")
+      .delete()
+      .eq("id", chargeId);
     if (error) throw new Error(error.message);
     refresh();
     return { success: true };

@@ -257,6 +257,20 @@ export interface FinanceExpense {
   job_title?: string | null;
   /** للمرتبات: كل شهر (YYYY-MM) بمبلغه الفعلي (أو الأساسي) وتاريخ دفعه. الأحدث أولًا. */
   salary_months?: SalaryMonth[];
+  /** الخصومات الفعلية (لو موجودة: الإجمالي والشهور بيتحسبوا منها بس). الأقدم أولًا. */
+  charges?: ExpenseCharge[];
+}
+
+/** خصم فعلي واحد لمصروف (من الإيميل أو يدوي) بسعر التحويل يوم الخصم. */
+export interface ExpenseCharge {
+  id: string;
+  charge_date: string;
+  amount: number;
+  currency: string;
+  fx_rate: number | null;
+  amount_egp: number;
+  note: string | null;
+  source_ref: string | null;
 }
 
 export interface SalaryMonth {

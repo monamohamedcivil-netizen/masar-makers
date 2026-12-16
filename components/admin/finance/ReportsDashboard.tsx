@@ -155,7 +155,13 @@ export default function ReportsDashboard({
     if (p.amount_egp > 0) cur.paidCount += 1;
     cjMap.set(key, cur);
   }
-  const courseJourneys = [...cjMap.values()].sort((a, b) => b.income - a.income);
+  // رحلات اليوم الواحد في الآخر ورا بعض، والكورسات الكاملة فوق.
+  const courseJourneys = [...cjMap.values()].sort((a, b) => {
+    const oa = a.journey === "رحلة يوم واحد";
+    const ob = b.journey === "رحلة يوم واحد";
+    if (oa !== ob) return oa ? 1 : -1;
+    return b.income - a.income;
+  });
   const maxCourseJourney = Math.max(1, ...courseJourneys.map((v) => v.income));
 
   /* ---------- جدول المتابعة ---------- */
@@ -325,7 +331,10 @@ export default function ReportsDashboard({
         ) : (
           <div className="space-y-3">
             {courseJourneys.map((v) => (
-              <div key={v.key}>
+              <div
+                key={v.key}
+                className={v.journey === "رحلة يوم واحد" ? "rounded-lg bg-sky-50 px-2 py-1" : undefined}
+              >
                 <div className="mb-1 flex items-center justify-between text-xs">
                   <span className="font-black text-[#07152E]">
                     {courseName(v.course)} — {v.journey}
@@ -336,7 +345,7 @@ export default function ReportsDashboard({
                 </div>
                 <div className="h-3 overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className="h-full rounded-full bg-[#F7B548]"
+                    className={`h-full rounded-full ${v.journey === "رحلة يوم واحد" ? "bg-sky-400" : "bg-[#F7B548]"}`}
                     style={{ width: `${(v.income / maxCourseJourney) * 100}%` }}
                   />
                 </div>
