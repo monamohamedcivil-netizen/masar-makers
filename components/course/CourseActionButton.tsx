@@ -35,6 +35,12 @@ function normalizeWhatsappNumber(number: string) {
   return number.replace(/[^0-9]/g, "");
 }
 
+function formatMoney(amount: number, currency: string) {
+  const unit =
+    currency.toUpperCase() === "SAR" ? "ريال" : currency.toUpperCase() === "USD" ? "دولار" : "جنيه";
+  return `${new Intl.NumberFormat("en-US").format(amount)} ${unit}`;
+}
+
 function getJourneyLabel(journeyType: string) {
   const labels: Record<string, string> = {
     fundamental: "رحلة الأساسيات",
@@ -186,6 +192,11 @@ export default function CourseActionButton({
           itemTitle ? `📌 العنصر: ${itemTitle}` : "",
           `🔖 رقم الطلب: ${whatsapp.requestNumber}`,
           stationId ? `📍 رقم المسار: ${stationId}` : "",
+          isReactivationRequest && whatsapp.lateDue
+            ? `💰 المبلغ المطلوب للسداد: ${formatMoney(whatsapp.lateDue.amount, whatsapp.lateDue.currency)}${
+                whatsapp.lateDue.sentOn ? ` (حسب آخر إنذار بتاريخ ${whatsapp.lateDue.sentOn})` : ""
+              }`
+            : "",
           "",
           isReactivationRequest
             ? "تم إرسال طلب إعادة التفعيل من المنصة، وأرغب في سداد المستحق وإعادة تفعيل الكورس."
