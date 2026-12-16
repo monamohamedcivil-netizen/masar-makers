@@ -30,6 +30,7 @@ export const metadata: Metadata = {
     "Masar Makers is a professional learning platform for transportation engineering, BIM, and infrastructure. Build your career through real projects and expert-led learning journeys.",
   // أيقونة الشاشة الرئيسية على iPhone (أندرويد بياخدها من manifest)
   icons: {
+    // iPhone ما بيقبلش أيقونة شفافة (بيملا الشفاف أسود)، فالدائرة مالية الأيقونة والأركان الصغيرة كحلي.
     apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
 };

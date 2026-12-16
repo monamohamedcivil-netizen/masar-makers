@@ -16,7 +16,7 @@ export default function manifest(): MetadataRoute.Manifest {
       // "any": الشعار الدائري يملأ الأيقونة تقريبًا كلها
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      // "maskable": خلفية كحلية للحافة وشعار داخل المنطقة الآمنة — يملأ مربع/دائرة أيقونة أندرويد
+      // "maskable": الدائرة الذهبية مالية الأيقونة لحد حدودها (من غير مربع كحلي حواليها)
       { src: "/icons/icon-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
       { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
