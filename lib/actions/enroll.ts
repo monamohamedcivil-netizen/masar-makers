@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 export type EnrollmentStatus =
   | "pending"
@@ -49,6 +49,8 @@ export interface EnrollmentRequestResult {
     courseTitle: string;
     journeyType: string;
     requestNumber: string;
+    /** لطلب إعادة التفعيل: المبلغ المطلوب من آخر إنذار وصل للطالب وتاريخه. */
+    lateDue?: { amount: number; currency: string; sentOn: string | null } | null;
   };
 }
 
@@ -615,9 +617,10 @@ export async function requestEnrollment(
             ? "تم إرسال طلب إعادة تفعيل الاشتراك."
             : "تم إعادة إرسال طلب الاشتراك.",
         enrollment: renewed,
+        // إعادة التفعيل كمان بتروح واتساب، ومعاها المستحق من آخر إنذار (منى 16/12/2026).
         whatsapp:
           typedExisting.status === "suspended"
-            ? undefined
+            ? { ...buildWhatsappData(renewed), lateDue: await latestLateDue(user.id, course.id) }
             : buildWhatsappData(renewed),
       };
     }
@@ -677,6 +680,38 @@ export async function requestEnrollment(
     enrollment,
     whatsapp: buildWhatsappData(enrollment),
   };
+}
+
+/**
+ * المبلغ المطلوب من آخر إنذار تأخير وصل للطالب في الكورس ده (المستحق الحالي شامل الغرامة)
+ * وتاريخ الإنذار. جدول الإنذارات للأدمن بس، فالقراءة بالـ service role ولنفس الطالب فقط.
+ */
+async function latestLateDue(
+  userId: string,
+  courseId: string,
+): Promise<{ amount: number; currency: string; sentOn: string | null } | null> {
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin
+      .from("finance_late_notices")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("course_id", courseId)
+      .in("status", ["active", "suspended"])
+      .order("started_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!data) return null;
+    const amount = Number(data.current_due ?? data.due_amount);
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+    const sent = data.last_sent_at ? new Date(String(data.last_sent_at)) : null;
+    const sentOn = sent
+      ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(sent)
+      : null;
+    return { amount, currency: String(data.currency ?? "EGP"), sentOn };
+  } catch {
+    return null;
+  }
 }
 
 export async function startFreeJourney(

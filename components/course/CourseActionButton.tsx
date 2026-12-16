@@ -1,6 +1,5 @@
 "use client";
 
-import { isWebChatEnabled, openMasarChat } from "@/lib/webchat/client";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
@@ -34,6 +33,12 @@ interface Props {
 
 function normalizeWhatsappNumber(number: string) {
   return number.replace(/[^0-9]/g, "");
+}
+
+function formatMoney(amount: number, currency: string) {
+  const unit =
+    currency.toUpperCase() === "SAR" ? "ريال" : currency.toUpperCase() === "USD" ? "دولار" : "جنيه";
+  return `${new Intl.NumberFormat("en-US").format(amount)} ${unit}`;
 }
 
 function getJourneyLabel(journeyType: string) {
@@ -92,16 +97,12 @@ export default function CourseActionButton({
       currentStatus === "suspended";
 
     /*
-     * Reactivation does not require opening WhatsApp/payment again.
-     * Normal paid enrollment requests keep the existing WhatsApp flow.
+     * Paid enrollment and reactivation requests go straight to a ready
+     * WhatsApp message (no website chat — Mona 16/12/2026). The tab is opened
+     * now, inside the click, so the browser does not block it as a popup.
      */
-    const chatEnabled = isWebChatEnabled();
     const whatsappWindow =
-      mode === "enrollment" &&
-      !isReactivationRequest &&
-      !chatEnabled
-        ? window.open("", "_blank")
-        : null;
+      mode === "enrollment" ? window.open("", "_blank") : null;
 
     startTransition(async () => {
       const result =
@@ -167,18 +168,9 @@ export default function CourseActionButton({
         return;
       }
 
-      if (isReactivationRequest) {
-        whatsappWindow?.close();
-        setSuccessMessage(
-          "تم إرسال طلب إعادة تفعيل الاشتراك، وهو الآن قيد مراجعة الإدارة.",
-        );
-        router.refresh();
-        return;
-      }
-
       setSuccessMessage(
-        chatEnabled
-          ? "تم تسجيل طلبك بنجاح ✅ أكمل مع المساعد في نافذة المحادثة."
+        isReactivationRequest
+          ? "تم إرسال طلب إعادة تفعيل الاشتراك، وسيتم فتح واتساب لاستكمال الدفع وإعادة التفعيل."
           : "تم تسجيل طلبك بنجاح، وسيتم فتح واتساب لاستكمال إجراءات التسجيل والدفع.",
       );
 
@@ -188,7 +180,9 @@ export default function CourseActionButton({
         const message = [
           "السلام عليكم،",
           "",
-          "أرغب في الاشتراك في منصة Masar Makers.",
+          isReactivationRequest
+            ? "أرغب في إعادة تفعيل اشتراكي الموقوف في منصة Masar Makers."
+            : "أرغب في الاشتراك في منصة Masar Makers.",
           "",
           `👤 الاسم: ${whatsapp.studentName}`,
           `📧 البريد الإلكتروني: ${whatsapp.studentEmail}`,
@@ -198,8 +192,15 @@ export default function CourseActionButton({
           itemTitle ? `📌 العنصر: ${itemTitle}` : "",
           `🔖 رقم الطلب: ${whatsapp.requestNumber}`,
           stationId ? `📍 رقم المسار: ${stationId}` : "",
+          isReactivationRequest && whatsapp.lateDue
+            ? `💰 المبلغ المطلوب للسداد: ${formatMoney(whatsapp.lateDue.amount, whatsapp.lateDue.currency)}${
+                whatsapp.lateDue.sentOn ? ` (حسب آخر إنذار بتاريخ ${whatsapp.lateDue.sentOn})` : ""
+              }`
+            : "",
           "",
-          "تم إرسال طلب الاشتراك من المنصة، وأرغب في استكمال إجراءات الدفع.",
+          isReactivationRequest
+            ? "تم إرسال طلب إعادة التفعيل من المنصة، وأرغب في سداد المستحق وإعادة تفعيل الكورس."
+            : "تم إرسال طلب الاشتراك من المنصة، وأرغب في استكمال إجراءات الدفع.",
         ]
           .filter(Boolean)
           .join("\n");
@@ -208,21 +209,7 @@ export default function CourseActionButton({
           whatsapp.number,
         )}?text=${encodeURIComponent(message)}`;
 
-        if (
-          chatEnabled &&
-          openMasarChat({
-            source: "enrollment",
-            text: `أرغب في الاشتراك في ${whatsapp.courseTitle}${itemTitle ? ` — ${itemTitle}` : ""}`,
-            courseHint: whatsapp.courseTitle,
-            actionLabel: actionTitle ?? itemTitle,
-            journeyLabel: getJourneyLabel(whatsapp.journeyType),
-            journeyType: whatsapp.journeyType,
-            lessonId: actionKey?.match(/:lesson:(.+)$/)?.[1],
-            requestNumber: String(whatsapp.requestNumber ?? ""),
-          })
-        ) {
-          // website chat handles it (test mode); WhatsApp opens only on hand-off
-        } else if (whatsappWindow) {
+        if (whatsappWindow && !whatsappWindow.closed) {
           whatsappWindow.location.href = whatsappUrl;
         } else {
           window.open(whatsappUrl, "_blank", "noopener,noreferrer");
