@@ -170,7 +170,7 @@ export default function CourseActionButton({
 
       setSuccessMessage(
         isReactivationRequest
-          ? "تم إرسال طلب إعادة تفعيل الاشتراك، وسيتم فتح واتساب لاستكمال الدفع وإعادة التفعيل."
+          ? "سيتم فتح واتساب لاستكمال الدفع وإعادة تفعيل الكورس."
           : "تم تسجيل طلبك بنجاح، وسيتم فتح واتساب لاستكمال إجراءات التسجيل والدفع.",
       );
 
@@ -190,7 +190,7 @@ export default function CourseActionButton({
           `📚 الكورس: ${whatsapp.courseTitle}`,
           `🛣️ الرحلة: ${getJourneyLabel(whatsapp.journeyType)}`,
           itemTitle ? `📌 العنصر: ${itemTitle}` : "",
-          `🔖 رقم الطلب: ${whatsapp.requestNumber}`,
+          `🔖 ${isReactivationRequest ? "رقم الاشتراك" : "رقم الطلب"}: ${whatsapp.requestNumber}`,
           stationId ? `📍 رقم المسار: ${stationId}` : "",
           isReactivationRequest && whatsapp.lateDue
             ? `💰 المبلغ المطلوب للسداد: ${formatMoney(whatsapp.lateDue.amount, whatsapp.lateDue.currency)}${
@@ -199,7 +199,7 @@ export default function CourseActionButton({
             : "",
           "",
           isReactivationRequest
-            ? "تم إرسال طلب إعادة التفعيل من المنصة، وأرغب في سداد المستحق وإعادة تفعيل الكورس."
+            ? "أرغب في سداد المستحق وإعادة تفعيل الكورس."
             : "تم إرسال طلب الاشتراك من المنصة، وأرغب في استكمال إجراءات الدفع.",
         ]
           .filter(Boolean)
