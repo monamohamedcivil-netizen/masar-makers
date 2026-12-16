@@ -331,16 +331,18 @@ Promise<GetCertificatesDashboardResult> {
     }
 
     /*
-     * نوع الاشتراك (تفاعلي/مسجل) يُسجَّل في دفعات الإدارة المالية.
-     * نربطه بالاشتراك مباشرة، وإن لم يوجد نربطه بالطالب والكورس (الدفعات المستوردة).
+     * نوع الاشتراك (تفاعلي/مسجل) يُسجَّل في دفعات الإدارة المالية (جدول المدفوعات) ويتقري منه تلقائيًا:
+     * بالاشتراك مباشرة، ثم بالطالب والكورس، ثم بإيميل الطالب والكورس
+     * (الدفعات المستوردة من الإكسيل اللي مش مربوطة بحساب).
      */
     type Delivery = { type: "interactive" | "recorded" | null; paymentId: string };
     const deliveryByEnrollment = new Map<string, Delivery>();
     const deliveryByUserCourse = new Map<string, Delivery>();
+    const deliveryByEmailCourse = new Map<string, Delivery>();
     {
       const { data: payments } = await createAdminClient()
         .from("finance_payments")
-        .select("id,enrollment_id,user_id,course_id,delivery_type,created_at")
+        .select("id,enrollment_id,user_id,email,course_id,delivery_type,created_at")
         .order("created_at", { ascending: false })
         .limit(5000);
 
@@ -356,6 +358,16 @@ Promise<GetCertificatesDashboardResult> {
         if (payment.user_id && payment.course_id) {
           const key = `${payment.user_id}:${payment.course_id}`;
           if (!deliveryByUserCourse.has(key)) deliveryByUserCourse.set(key, entry);
+        }
+        if (payment.course_id) {
+          const emails =
+            String(payment.email ?? "").toLowerCase().match(/[^\s,&;]+@[^\s,&;]+\.[^\s,&;]+/g) ?? [];
+          for (const email of emails) {
+            const key = `${email}:${payment.course_id}`;
+            // الدفعة اللي فيها نوع اشتراك مسجل أولى من اللي فاضية.
+            const prev = deliveryByEmailCourse.get(key);
+            if (!prev || (!prev.type && entry.type)) deliveryByEmailCourse.set(key, entry);
+          }
         }
       }
     }
@@ -421,6 +433,9 @@ Promise<GetCertificatesDashboardResult> {
             const delivery =
               deliveryByEnrollment.get(row.enrollmentId) ??
               deliveryByUserCourse.get(`${row.studentId}:${row.courseId}`) ??
+              deliveryByEmailCourse.get(
+                `${String(row.studentEmail ?? "").trim().toLowerCase()}:${row.courseId}`,
+              ) ??
               null;
             return {
               deliveryType: delivery?.type ?? null,
