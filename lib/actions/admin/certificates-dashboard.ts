@@ -19,6 +19,8 @@ export type CertificatesDashboardRow = CourseCertificateStudent & {
   deliveryType: "interactive" | "recorded" | null;
   /** دفعة الإدارة المالية التي يُعدَّل عليها نوع الاشتراك (null = لا توجد دفعة) */
   deliveryPaymentId: string | null;
+  /** آخر نشاط للطالب في الكورس ده (آخر مرة اتفرج على أي محاضرة فيه). */
+  lastActivityAt: string | null;
 };
 
 export type CertificatesDashboardStatistics = {
@@ -278,6 +280,7 @@ Promise<GetCertificatesDashboardResult> {
           certificateNumber: null,
           deliveryType: null,
           deliveryPaymentId: null,
+          lastActivityAt: null,
         });
       }
     }
@@ -357,6 +360,38 @@ Promise<GetCertificatesDashboardResult> {
       }
     }
 
+    /*
+     * آخر نشاط للطالب في كل كورس = آخر مرة اتفرج فيها على أي محاضرة من محاضراته.
+     */
+    const lastActivity = new Map<string, string>();
+    {
+      const admin = createAdminClient();
+      const courseIds = courses.map((course) => course.id);
+      const userIds = Array.from(new Set(baseRows.map((row) => row.studentId)));
+      const { data: lessonRows } = await admin
+        .from("lessons")
+        .select("id,course_id")
+        .in("course_id", courseIds);
+      const courseByLesson = new Map(
+        (lessonRows ?? []).map((l) => [String(l.id), String(l.course_id)]),
+      );
+      for (let i = 0; i < userIds.length; i += 200) {
+        const { data: progressRows } = await admin
+          .from("lesson_progress")
+          .select("user_id,lesson_id,last_watched_at,updated_at")
+          .in("user_id", userIds.slice(i, i + 200))
+          .limit(20000);
+        for (const p of progressRows ?? []) {
+          const courseId = courseByLesson.get(String(p.lesson_id));
+          const at = (p.last_watched_at ?? p.updated_at) as string | null;
+          if (!courseId || !at) continue;
+          const key = `${p.user_id}:${courseId}`;
+          const prev = lastActivity.get(key);
+          if (!prev || prev < at) lastActivity.set(key, at);
+        }
+      }
+    }
+
     const certificateMap = new Map(
       certificateRows.map((certificate) => [
         `${certificate.enrollment_id}:${certificate.certificate_type}`,
@@ -381,6 +416,7 @@ Promise<GetCertificatesDashboardResult> {
           certificateIssuedAt:
             certificate?.issued_at ??
             row.certificateIssuedAt,
+          lastActivityAt: lastActivity.get(`${row.studentId}:${row.courseId}`) ?? null,
           ...(() => {
             const delivery =
               deliveryByEnrollment.get(row.enrollmentId) ??

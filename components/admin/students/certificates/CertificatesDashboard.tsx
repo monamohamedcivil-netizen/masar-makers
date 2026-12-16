@@ -31,7 +31,8 @@ import { updatePayment } from "@/lib/actions/admin/finance";
 import { CERTIFICATE_ELIGIBLE_PERCENT } from "@/lib/certificates/threshold";
 
 type TabId = "pending" | "issued";
-type ProgressFilter = "all" | "eligible" | "incomplete";
+type ProgressFilter = "all" | "eligible" | "incomplete" | "50-79" | "20-49" | "0-19";
+type JourneyFilter = "all" | "integrated" | "one_day";
 
 interface CertificatesDashboardProps {
   initialData: CertificatesDashboardData;
@@ -63,6 +64,42 @@ function isProgressEligible(
   row: CertificatesDashboardRow,
 ) {
   return row.progressPercent >= CERTIFICATE_ELIGIBLE_PERCENT;
+}
+
+/** رحلة يوم واحد + مجاني (مش اشتراك متكامل / أساسيات / متقدم). */
+function isOneDayRow(row: CertificatesDashboardRow) {
+  const t = normalize(row.journeyType as string);
+  return (
+    row.journeyTitle === "يوم واحد + مجاني" ||
+    ["free", "workshop", "one_day", "one-day", "free_session"].includes(t)
+  );
+}
+
+function matchesProgressRange(row: CertificatesDashboardRow, filter: ProgressFilter) {
+  const p = row.progressPercent;
+  switch (filter) {
+    case "eligible":
+      return isProgressEligible(row);
+    case "incomplete":
+      return !isProgressEligible(row);
+    case "50-79":
+      return p >= 50 && p < CERTIFICATE_ELIGIBLE_PERCENT;
+    case "20-49":
+      return p >= 20 && p < 50;
+    case "0-19":
+      return p < 20;
+    default:
+      return true;
+  }
+}
+
+function formatActivity(value: string | null) {
+  if (!value) return { text: "—", days: null as number | null };
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return { text: "—", days: null };
+  const days = Math.floor((Date.now() - date.getTime()) / 86400000);
+  const text = new Intl.DateTimeFormat("ar-EG", { day: "numeric", month: "short", year: "numeric" }).format(date);
+  return { text, days };
 }
 
 function formatDate(value: string | null) {
@@ -110,6 +147,8 @@ export default function CertificatesDashboard({
 
   const [progressFilter, setProgressFilter] =
     useState<ProgressFilter>("eligible");
+
+  const [journeyFilter, setJourneyFilter] = useState<JourneyFilter>("all");
 
   const [search, setSearch] = useState("");
 
@@ -161,16 +200,17 @@ export default function CertificatesDashboard({
         !normalizedSearch ||
         searchValue.includes(normalizedSearch);
 
-      const matchesProgress =
-        progressFilter === "all" ||
-        (progressFilter === "eligible"
-          ? isProgressEligible(row)
-          : !isProgressEligible(row));
+      const matchesProgress = matchesProgressRange(row, progressFilter);
+
+      const matchesJourney =
+        journeyFilter === "all" ||
+        (journeyFilter === "one_day" ? isOneDayRow(row) : !isOneDayRow(row));
 
       return (
         matchesTab &&
         matchesPath &&
         matchesProgress &&
+        matchesJourney &&
         matchesSearch
       );
     });
@@ -179,6 +219,7 @@ export default function CertificatesDashboard({
     initialData.rows,
     pathFilter,
     progressFilter,
+    journeyFilter,
     search,
   ]);
 
@@ -447,10 +488,58 @@ export default function CertificatesDashboard({
           </FilterButton>
 
           <FilterButton
+            active={progressFilter === "50-79"}
+            onClick={() => setProgressFilter("50-79")}
+          >
+            50% – {CERTIFICATE_ELIGIBLE_PERCENT - 1}%
+          </FilterButton>
+
+          <FilterButton
+            active={progressFilter === "20-49"}
+            onClick={() => setProgressFilter("20-49")}
+          >
+            20% – 49%
+          </FilterButton>
+
+          <FilterButton
+            active={progressFilter === "0-19"}
+            onClick={() => setProgressFilter("0-19")}
+          >
+            أقل من 20%
+          </FilterButton>
+
+          <FilterButton
             active={progressFilter === "incomplete"}
             onClick={() => setProgressFilter("incomplete")}
           >
-            غير مكتمل
+            كل غير المكتمل
+          </FilterButton>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="ml-1 text-xs font-black text-slate-500">
+            نوع الرحلة:
+          </span>
+
+          <FilterButton
+            active={journeyFilter === "all"}
+            onClick={() => setJourneyFilter("all")}
+          >
+            الكل
+          </FilterButton>
+
+          <FilterButton
+            active={journeyFilter === "integrated"}
+            onClick={() => setJourneyFilter("integrated")}
+          >
+            متكاملة (أساسيات / متقدم)
+          </FilterButton>
+
+          <FilterButton
+            active={journeyFilter === "one_day"}
+            onClick={() => setJourneyFilter("one_day")}
+          >
+            يوم واحد + مجاني
           </FilterButton>
         </div>
 
@@ -500,14 +589,15 @@ function PendingTable({
     <TableShell
       headers={[
         "الطالب",
-        "المسار",
         "الكورس",
+        "المسار",
         "كود الكورس",
         "نوع الاشتراك",
         "نوع الرحلة",
         "نوع الشهادة",
         "حالة الاستحقاق",
         "التقدم",
+        "آخر نشاط في الكورس",
         "الإجراءات",
       ]}
     >
@@ -518,13 +608,13 @@ function PendingTable({
         return (
           <tr
             key={key}
-            className="border-t border-slate-100"
+            className="group border-t border-slate-100 hover:bg-slate-50"
           >
             <StudentCell row={row} />
 
-            <Cell>{row.pathTitle}</Cell>
+            <CourseCell row={row} />
 
-            <Cell>{row.courseTitle}</Cell>
+            <Cell>{row.pathTitle}</Cell>
 
             <Cell>
               <CodeBadge value={row.courseCode} />
@@ -553,6 +643,8 @@ function PendingTable({
             </Cell>
 
             <Cell>{row.progressPercent}%</Cell>
+
+            <ActivityCell value={row.lastActivityAt} />
 
             <Cell>
               <button
@@ -595,12 +687,13 @@ function IssuedTable({
     <TableShell
       headers={[
         "الطالب",
-        "المسار",
         "الكورس",
+        "المسار",
         "كود الكورس",
         "نوع الاشتراك",
         "نوع الشهادة",
         "التقدم",
+        "آخر نشاط في الكورس",
         "تاريخ الإصدار",
         "رقم الشهادة",
         "الإجراءات",
@@ -613,13 +706,13 @@ function IssuedTable({
         return (
           <tr
             key={key}
-            className="border-t border-slate-100"
+            className="group border-t border-slate-100 hover:bg-slate-50"
           >
             <StudentCell row={row} />
 
-            <Cell>{row.pathTitle}</Cell>
+            <CourseCell row={row} />
 
-            <Cell>{row.courseTitle}</Cell>
+            <Cell>{row.pathTitle}</Cell>
 
             <Cell>
               <CodeBadge value={row.courseCode} />
@@ -634,6 +727,8 @@ function IssuedTable({
             </Cell>
 
             <Cell>{row.progressPercent}%</Cell>
+
+            <ActivityCell value={row.lastActivityAt} />
 
             <Cell>
               {formatDate(
@@ -706,7 +801,10 @@ function StudentCell({
   row: CertificatesDashboardRow;
 }) {
   return (
-    <td className="px-4 py-4">
+    <td
+      className="sticky z-10 bg-white px-4 py-4 group-hover:bg-slate-50"
+      style={{ right: STICKY_STUDENT.right, minWidth: STICKY_STUDENT.width, width: STICKY_STUDENT.width }}
+    >
       <div className="min-w-[190px] text-right">
         <Link
           href={`/admin/students/${row.studentId}`}
@@ -723,6 +821,48 @@ function StudentCell({
   );
 }
 
+// الطالب والكورس ثابتين وانتي بتتحركي يمين وشمال (منى 17/12/2026).
+const STICKY_STUDENT = { right: 0, width: 230 };
+const STICKY_COURSE = { right: 230, width: 170 };
+
+function CourseCell({ row }: { row: CertificatesDashboardRow }) {
+  return (
+    <td
+      className="sticky z-10 bg-white px-4 py-4 text-sm font-black text-[#07152E] shadow-[-6px_0_8px_-6px_rgba(7,21,46,0.25)] group-hover:bg-slate-50"
+      style={{ right: STICKY_COURSE.right, minWidth: STICKY_COURSE.width, width: STICKY_COURSE.width }}
+    >
+      <span className="block whitespace-normal leading-5">{row.courseTitle}</span>
+      {isOneDayRow(row) ? (
+        <span className="mt-1 inline-block rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-black text-sky-700">
+          يوم واحد + مجاني
+        </span>
+      ) : null}
+    </td>
+  );
+}
+
+function ActivityCell({ value }: { value: string | null }) {
+  const { text, days } = formatActivity(value);
+  const tone =
+    days == null
+      ? "text-slate-300"
+      : days <= 3
+        ? "text-emerald-700"
+        : days <= 14
+          ? "text-amber-700"
+          : "text-red-600";
+  return (
+    <td className="whitespace-nowrap px-4 py-4 text-sm font-bold">
+      <span className={tone}>{text}</span>
+      {days != null ? (
+        <span className="block text-[10px] font-bold text-slate-400">
+          {days === 0 ? "النهارده" : days === 1 ? "امبارح" : `من ${days} يوم`}
+        </span>
+      ) : null}
+    </td>
+  );
+}
+
 function TableShell({
   headers,
   children,
@@ -732,13 +872,16 @@ function TableShell({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1350px] text-center">
+      <table className="w-full min-w-[1450px] text-center">
         <thead className="bg-slate-50">
           <tr>
-            {headers.map((header) => (
+            {headers.map((header, i) => (
               <th
                 key={header}
-                className="whitespace-nowrap px-4 py-4 text-xs font-black text-slate-500"
+                className={`whitespace-nowrap px-4 py-4 text-xs font-black text-slate-500 ${
+                  i < 2 ? "sticky z-20 bg-slate-50" : ""
+                } ${i === 1 ? "shadow-[-6px_0_8px_-6px_rgba(7,21,46,0.25)]" : ""}`}
+                style={i === 0 ? { right: STICKY_STUDENT.right } : i === 1 ? { right: STICKY_COURSE.right } : undefined}
               >
                 {header}
               </th>
