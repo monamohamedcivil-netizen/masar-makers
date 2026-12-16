@@ -330,11 +330,11 @@ export default function Navbar({ activeItem }: NavbarProps) {
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-white/10 bg-[#07152E]/98 px-4 pb-5 pt-4 shadow-2xl backdrop-blur-xl lg:hidden">
+        <div className="max-h-[calc(100dvh-55px)] overflow-y-auto overscroll-contain border-t border-white/10 bg-[#07152E]/98 px-4 pb-8 pt-4 shadow-2xl backdrop-blur-xl lg:hidden">
           <nav className="mx-auto flex max-w-[1480px] flex-col gap-2">
             {links.map((link) => [renderLink(link, true), link.id === "career-paths" ? renderModesMenu(true) : null])}
             <div className="mt-2 border-t border-white/10 pt-4">
-              <NavbarUser locale={locale} />
+              <NavbarUser locale={locale} inline />
             </div>
           </nav>
         </div>
