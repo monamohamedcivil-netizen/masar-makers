@@ -19,6 +19,8 @@ export type CertificatesDashboardRow = CourseCertificateStudent & {
   deliveryType: "interactive" | "recorded" | null;
   /** دفعة الإدارة المالية التي يُعدَّل عليها نوع الاشتراك (null = لا توجد دفعة) */
   deliveryPaymentId: string | null;
+  /** آخر نشاط للطالب في الكورس ده (آخر مرة اتفرج على أي محاضرة فيه). */
+  lastActivityAt: string | null;
 };
 
 export type CertificatesDashboardStatistics = {
@@ -278,6 +280,7 @@ Promise<GetCertificatesDashboardResult> {
           certificateNumber: null,
           deliveryType: null,
           deliveryPaymentId: null,
+          lastActivityAt: null,
         });
       }
     }
@@ -328,16 +331,18 @@ Promise<GetCertificatesDashboardResult> {
     }
 
     /*
-     * نوع الاشتراك (تفاعلي/مسجل) يُسجَّل في دفعات الإدارة المالية.
-     * نربطه بالاشتراك مباشرة، وإن لم يوجد نربطه بالطالب والكورس (الدفعات المستوردة).
+     * نوع الاشتراك (تفاعلي/مسجل) يُسجَّل في دفعات الإدارة المالية (جدول المدفوعات) ويتقري منه تلقائيًا:
+     * بالاشتراك مباشرة، ثم بالطالب والكورس، ثم بإيميل الطالب والكورس
+     * (الدفعات المستوردة من الإكسيل اللي مش مربوطة بحساب).
      */
     type Delivery = { type: "interactive" | "recorded" | null; paymentId: string };
     const deliveryByEnrollment = new Map<string, Delivery>();
     const deliveryByUserCourse = new Map<string, Delivery>();
+    const deliveryByEmailCourse = new Map<string, Delivery>();
     {
       const { data: payments } = await createAdminClient()
         .from("finance_payments")
-        .select("id,enrollment_id,user_id,course_id,delivery_type,created_at")
+        .select("id,enrollment_id,user_id,email,course_id,delivery_type,created_at")
         .order("created_at", { ascending: false })
         .limit(5000);
 
@@ -353,6 +358,48 @@ Promise<GetCertificatesDashboardResult> {
         if (payment.user_id && payment.course_id) {
           const key = `${payment.user_id}:${payment.course_id}`;
           if (!deliveryByUserCourse.has(key)) deliveryByUserCourse.set(key, entry);
+        }
+        if (payment.course_id) {
+          const emails =
+            String(payment.email ?? "").toLowerCase().match(/[^\s,&;]+@[^\s,&;]+\.[^\s,&;]+/g) ?? [];
+          for (const email of emails) {
+            const key = `${email}:${payment.course_id}`;
+            // الدفعة اللي فيها نوع اشتراك مسجل أولى من اللي فاضية.
+            const prev = deliveryByEmailCourse.get(key);
+            if (!prev || (!prev.type && entry.type)) deliveryByEmailCourse.set(key, entry);
+          }
+        }
+      }
+    }
+
+    /*
+     * آخر نشاط للطالب في كل كورس = آخر مرة اتفرج فيها على أي محاضرة من محاضراته.
+     */
+    const lastActivity = new Map<string, string>();
+    {
+      const admin = createAdminClient();
+      const courseIds = courses.map((course) => course.id);
+      const userIds = Array.from(new Set(baseRows.map((row) => row.studentId)));
+      const { data: lessonRows } = await admin
+        .from("lessons")
+        .select("id,course_id")
+        .in("course_id", courseIds);
+      const courseByLesson = new Map(
+        (lessonRows ?? []).map((l) => [String(l.id), String(l.course_id)]),
+      );
+      for (let i = 0; i < userIds.length; i += 200) {
+        const { data: progressRows } = await admin
+          .from("lesson_progress")
+          .select("user_id,lesson_id,last_watched_at,updated_at")
+          .in("user_id", userIds.slice(i, i + 200))
+          .limit(20000);
+        for (const p of progressRows ?? []) {
+          const courseId = courseByLesson.get(String(p.lesson_id));
+          const at = (p.last_watched_at ?? p.updated_at) as string | null;
+          if (!courseId || !at) continue;
+          const key = `${p.user_id}:${courseId}`;
+          const prev = lastActivity.get(key);
+          if (!prev || prev < at) lastActivity.set(key, at);
         }
       }
     }
@@ -381,10 +428,14 @@ Promise<GetCertificatesDashboardResult> {
           certificateIssuedAt:
             certificate?.issued_at ??
             row.certificateIssuedAt,
+          lastActivityAt: lastActivity.get(`${row.studentId}:${row.courseId}`) ?? null,
           ...(() => {
             const delivery =
               deliveryByEnrollment.get(row.enrollmentId) ??
               deliveryByUserCourse.get(`${row.studentId}:${row.courseId}`) ??
+              deliveryByEmailCourse.get(
+                `${String(row.studentEmail ?? "").trim().toLowerCase()}:${row.courseId}`,
+              ) ??
               null;
             return {
               deliveryType: delivery?.type ?? null,
@@ -417,7 +468,7 @@ Promise<GetCertificatesDashboardResult> {
     /*
      * "مستحقة للإصدار" تعني:
      * - لم تصدر بعد
-     * - وصلت نسبة الإنجاز إلى 90% أو أكثر (CERTIFICATE_ELIGIBLE_PERCENT)
+     * - وصلت نسبة الإنجاز إلى 80% أو أكثر (CERTIFICATE_ELIGIBLE_PERCENT)
      *
      * الطلاب الأقل من 100% يظلون ظاهرين في شاشة الشهادات
      * عند اختيار فلتر "الكل" أو "غير مكتمل"، ويمكن للإدارة
