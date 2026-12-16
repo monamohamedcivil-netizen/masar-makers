@@ -21,6 +21,8 @@ type ProfileRole = "admin" | "student" | string | null;
 
 type NavbarUserProps = {
   locale?: Locale;
+  /** داخل قائمة الموبايل: القائمة بتنزل في مكانها (جوه القائمة القابلة للتمرير) بدل ما تطلع فوق الصفحة. */
+  inline?: boolean;
 };
 
 const labels = {
@@ -56,6 +58,7 @@ const labels = {
 
 export default function NavbarUser({
   locale = "ar",
+  inline = false,
 }: NavbarUserProps) {
   const { user, loading } = useCurrentUser();
   const pathname = usePathname();
@@ -323,8 +326,8 @@ export default function NavbarUser({
         <div
           role="menu"
           className={`
-            absolute top-[calc(100%+10px)]
-            z-[140] w-[270px] overflow-hidden
+            ${inline ? "relative mt-3 w-full" : "absolute top-[calc(100%+10px)] w-[270px]"}
+            z-[140] overflow-hidden
             rounded-2xl border border-slate-200
             bg-white
             shadow-[0_24px_65px_rgba(7,21,46,0.24)]
