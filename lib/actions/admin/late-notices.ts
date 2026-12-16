@@ -151,3 +151,35 @@ export async function cancelLateNotices(noticeId: string): Promise<Result> {
     return fail(error);
   }
 }
+
+/**
+ * زر «إرجاع الكورس» في جدول المدفوعات (يدوي فقط — منى 16/12/2026):
+ * يرجّع الكورس الموقوف للطالب، يقفل إنذاراته، ويبعتله إشعار + إيميل «رجعنا رحلتك».
+ */
+export async function restoreSuspendedCourse(paymentId: string): Promise<Result & { restored?: number }> {
+  try {
+    await requireAdmin();
+    if (!/^[0-9a-f-]{36}$/i.test(paymentId)) throw new Error("سجل الدفع غير صحيح");
+    const admin = createAdminClient();
+    const { data, error } = await admin.rpc("admin_restore_course", { p_payment_id: paymentId });
+    if (error) {
+      throw new Error(
+        /admin_restore_course/.test(error.message)
+          ? "شغّلي ملف 20261216_manual_restore.sql في Supabase أولًا."
+          : error.message,
+      );
+    }
+    const restored = Number(data) || 0;
+    // إيميل «رجعنا رحلتك» يطلع مع الجدولة الجاية (كل ساعة عند الدقيقة 35).
+    refresh();
+    revalidatePath("/admin/finance/payments");
+    revalidatePath("/admin/students/suspended");
+    revalidatePath("/admin/students/active");
+    return restored > 0
+      ? { success: true, restored, message: "رجع الكورس للطالب ✓ واتبعتله إشعار «رجعنا رحلتك»." }
+      : { success: false, restored: 0, message: "مفيش كورس موقوف للطالب ده في الاشتراك ده." };
+  } catch (error) {
+    return fail(error);
+  }
+}
+

@@ -24,6 +24,7 @@ import {
 import type { FinanceData } from "@/lib/finance/queries";
 import type { InstallmentPaymentPatch } from "@/lib/actions/admin/installments";
 import PaymentInstallmentsPanel from "./PaymentInstallmentsPanel";
+import { restoreSuspendedCourse } from "@/lib/actions/admin/late-notices";
 import { applyOfferPercentToAll, saveOfferMeta } from "@/lib/actions/admin/price-table";
 import { computeOfferPerformance, riyadhDate } from "./offer-performance";
 import {
@@ -117,6 +118,8 @@ type Props = Pick<
 > & {
   /** لحساب مصروفات الإعلانات خلال فترة كل عرض. */
   expenses?: FinanceExpense[];
+  /** صفوف كورساتها موقوفة (يظهر جنبها زر «إرجاع الكورس»). */
+  suspendedPaymentIds?: string[];
 };
 
 export default function PaymentsManager(props: Props) {
@@ -233,6 +236,37 @@ export default function PaymentsManager(props: Props) {
   const flash = (text: string) => {
     setMessage(text);
     setTimeout(() => setMessage(""), 4000);
+  };
+
+  // الكورسات الموقوفة: الإرجاع يدوي بس من هنا.
+  const [suspendedIds, setSuspendedIds] = useState<Set<string>>(
+    () => new Set(props.suspendedPaymentIds ?? []),
+  );
+  const [restoring, setRestoring] = useState<string | null>(null);
+  const restoreCourse = async (p: FinancePayment) => {
+    if (
+      !window.confirm(
+        `إرجاع الكورس الموقوف لـ ${p.student_name ?? "الطالب"}؟ (اتأكدي إنك سجّلتي الدفع الأول)`,
+      )
+    )
+      return;
+    setRestoring(p.id);
+    const result = await restoreSuspendedCourse(p.id);
+    setRestoring(null);
+    flash(result.message || (result.success ? "تم" : "تعذر الإرجاع"));
+    if (result.success || result.restored === 0) {
+      setSuspendedIds((prev) => {
+        const next = new Set(prev);
+        for (const x of payments)
+          if (
+            x.id === p.id ||
+            (x.enrollment_id && x.enrollment_id === p.enrollment_id) ||
+            (x.email && x.email === p.email && x.course_id === p.course_id)
+          )
+            next.delete(x.id);
+        return next;
+      });
+    }
   };
 
   // نظام الأقساط: لوحة مفتوحة تحت صف واحد.
@@ -537,6 +571,17 @@ export default function PaymentsManager(props: Props) {
                             {p.payment_plan === "installments" ? "أقساط" : "كامل"}
                           </button>
                         )}
+                        {suspendedIds.has(p.id) ? (
+                          <button
+                            type="button"
+                            onClick={() => restoreCourse(p)}
+                            disabled={restoring === p.id}
+                            title="الكورس موقوف للطالب — دوسي بعد ما تسجّلي الدفع"
+                            className="mr-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-black text-white hover:bg-red-700 disabled:opacity-60"
+                          >
+                            {restoring === p.id ? "…" : "⏸ موقوف — إرجاع الكورس"}
+                          </button>
+                        ) : null}
                       </td>
                       {columns.map((c) => (
                         <td

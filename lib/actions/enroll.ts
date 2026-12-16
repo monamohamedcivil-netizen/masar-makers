@@ -565,10 +565,27 @@ export async function requestEnrollment(
      * unchanged kept the button red and prevented a new pending request from
      * appearing in the admin panel.
      */
+    /*
+     * Suspended (late payment): pressing «طلب إعادة تفعيل» only opens a ready
+     * WhatsApp message with the amount due — no request row, nothing changes
+     * here. Mona restores the course herself from the payments table
+     * (Mona 16/12/2026).
+     */
+    if (typedExisting.status === "suspended") {
+      return {
+        success: true,
+        message: "سيتم فتح واتساب لاستكمال الدفع وإعادة التفعيل.",
+        enrollment: typedExisting,
+        whatsapp: {
+          ...buildWhatsappData(typedExisting),
+          lateDue: await latestLateDue(user.id, course.id),
+        },
+      };
+    }
+
     if (
       typedExisting.status === "rejected" ||
-      typedExisting.status === "cancelled" ||
-      typedExisting.status === "suspended"
+      typedExisting.status === "cancelled"
     ) {
       const { data: renewedEnrollment, error: renewError } = await supabase
         .from("enrollments")
@@ -612,16 +629,9 @@ export async function requestEnrollment(
 
       return {
         success: true,
-        message:
-          typedExisting.status === "suspended"
-            ? "تم إرسال طلب إعادة تفعيل الاشتراك."
-            : "تم إعادة إرسال طلب الاشتراك.",
+        message: "تم إعادة إرسال طلب الاشتراك.",
         enrollment: renewed,
-        // إعادة التفعيل كمان بتروح واتساب، ومعاها المستحق من آخر إنذار (منى 16/12/2026).
-        whatsapp:
-          typedExisting.status === "suspended"
-            ? { ...buildWhatsappData(renewed), lateDue: await latestLateDue(user.id, course.id) }
-            : buildWhatsappData(renewed),
+        whatsapp: buildWhatsappData(renewed),
       };
     }
 
