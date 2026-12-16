@@ -79,6 +79,7 @@ type FilterKey =
   | "to"
   | "count"
   | "total"
+  | "fx"
   | "egp"
   | "notes";
 
@@ -104,6 +105,7 @@ const FILTER_COLUMNS: Array<{
   { key: "to", label: "إلى" },
   { key: "count", label: "عدد مرات الصرف" },
   { key: "total", label: "الإجمالي" },
+  { key: "fx", label: "سعر التحويل" },
   { key: "egp", label: "الإجمالي (جنيه)" },
   { key: "notes", label: "ملاحظات" },
 ];
@@ -130,6 +132,8 @@ function filterValue(r: FinanceExpense, key: FilterKey): string {
       return String(r.months_count ?? "");
     case "total":
       return `${fmt(r.total_amount)} ${r.currency}`;
+    case "fx":
+      return r.fx_rate ? String(r.fx_rate) : "";
     case "egp":
       return fmt(r.total_egp);
     case "notes":
@@ -417,6 +421,7 @@ export default function ExpensesManager({
                   "إلى",
                   "عدد مرات الصرف",
                   "الإجمالي",
+                  "سعر التحويل",
                   "الإجمالي (جنيه)",
                   "ملاحظات",
                 ].map((h) => (
@@ -472,7 +477,7 @@ export default function ExpensesManager({
             <tbody>
               {visible.length === 0 ? (
                 <tr>
-                  <td colSpan={13} className="p-10 text-center text-sm text-slate-400">
+                  <td colSpan={14} className="p-10 text-center text-sm text-slate-400">
                     {tab === "salary"
                       ? "المرتبات في «جدول المرتبات» أسفل هذا الجدول."
                       : "لا توجد مصروفات في هذا التبويب."}
@@ -583,6 +588,18 @@ export default function ExpensesManager({
                       </td>
                       <td className="px-2 py-1 text-xs font-bold text-[#07152E]">
                         {fmt(r.total_amount)} {r.currency}
+                      </td>
+                      <td className="px-1 py-1" title="سعر تحويل العملة للجنيه يوم الخصم. فاضي = السعر العام.">
+                        {r.currency === "EGP" || linked ? (
+                          ro("—")
+                        ) : (
+                          <EditableCell
+                            value={r.fx_rate ?? null}
+                            type="number"
+                            width={80}
+                            onSave={(v) => save(r.id, "fx_rate", v === "" ? null : v)}
+                          />
+                        )}
                       </td>
                       <td className="px-2 py-1 text-xs font-black text-[#07152E]">
                         {fmt(r.total_egp)}

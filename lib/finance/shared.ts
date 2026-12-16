@@ -240,6 +240,8 @@ export interface FinanceExpense {
   monthly_amount: number;
   total_amount: number;
   total_egp: number;
+  /** سعر تحويل عملة المصروف للجنيه يوم الخصم (فاضي = السعر العام في إعدادات المالية). */
+  fx_rate?: number | null;
   notes: string | null;
   category: ExpenseCategory;
   billing_period: BillingPeriod;

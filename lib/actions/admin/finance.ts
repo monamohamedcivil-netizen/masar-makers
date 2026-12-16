@@ -538,6 +538,12 @@ function buildExpense(
   const start = asDate(input.start_month) ?? todayIso();
   const running = input.is_running === true;
 
+  // سعر التحويل يوم الخصم (اختياري): لو مكتوب، الإجمالي بالجنيه يتحسب بيه بدل السعر العام.
+  const hasFx = "fx_rate" in input;
+  const fxRaw = hasFx && input.fx_rate !== null && input.fx_rate !== "" ? Number(input.fx_rate) : NaN;
+  const fxRate = currency !== "EGP" && Number.isFinite(fxRaw) && fxRaw > 0 ? fxRaw : null;
+  const rowRates = fxRate ? { ...rates, [currency]: fxRate } : rates;
+
   // المستمر: يُحسب تلقائيًا حتى اليوم. المتوقف: العدد المخزَّن.
   const totals = computeExpenseTotals(
     {
@@ -549,7 +555,7 @@ function buildExpense(
       fixedCount: running ? null : months,
     },
     todayIso(),
-    rates,
+    rowRates,
   );
 
   return {
@@ -561,6 +567,7 @@ function buildExpense(
     monthly_amount: monthly,
     total_amount: totals.totalAmount,
     total_egp: totals.totalEgp,
+    ...(hasFx ? { fx_rate: fxRate } : {}),
     notes: asText(input.notes),
     category,
     billing_period: period,
