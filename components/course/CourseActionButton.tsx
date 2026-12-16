@@ -91,15 +91,12 @@ export default function CourseActionButton({
       currentStatus === "suspended";
 
     /*
-     * Reactivation does not require opening WhatsApp/payment again.
-     * Paid enrollment requests go straight to a ready WhatsApp message
-     * (no website chat — Mona 16/12/2026). The tab is opened now, inside the
-     * click, so the browser does not block it as a popup.
+     * Paid enrollment and reactivation requests go straight to a ready
+     * WhatsApp message (no website chat — Mona 16/12/2026). The tab is opened
+     * now, inside the click, so the browser does not block it as a popup.
      */
     const whatsappWindow =
-      mode === "enrollment" && !isReactivationRequest
-        ? window.open("", "_blank")
-        : null;
+      mode === "enrollment" ? window.open("", "_blank") : null;
 
     startTransition(async () => {
       const result =
@@ -165,17 +162,10 @@ export default function CourseActionButton({
         return;
       }
 
-      if (isReactivationRequest) {
-        whatsappWindow?.close();
-        setSuccessMessage(
-          "تم إرسال طلب إعادة تفعيل الاشتراك، وهو الآن قيد مراجعة الإدارة.",
-        );
-        router.refresh();
-        return;
-      }
-
       setSuccessMessage(
-        "تم تسجيل طلبك بنجاح، وسيتم فتح واتساب لاستكمال إجراءات التسجيل والدفع.",
+        isReactivationRequest
+          ? "تم إرسال طلب إعادة تفعيل الاشتراك، وسيتم فتح واتساب لاستكمال الدفع وإعادة التفعيل."
+          : "تم تسجيل طلبك بنجاح، وسيتم فتح واتساب لاستكمال إجراءات التسجيل والدفع.",
       );
 
       const whatsapp = result.whatsapp;
@@ -184,7 +174,9 @@ export default function CourseActionButton({
         const message = [
           "السلام عليكم،",
           "",
-          "أرغب في الاشتراك في منصة Masar Makers.",
+          isReactivationRequest
+            ? "أرغب في إعادة تفعيل اشتراكي الموقوف في منصة Masar Makers."
+            : "أرغب في الاشتراك في منصة Masar Makers.",
           "",
           `👤 الاسم: ${whatsapp.studentName}`,
           `📧 البريد الإلكتروني: ${whatsapp.studentEmail}`,
@@ -195,7 +187,9 @@ export default function CourseActionButton({
           `🔖 رقم الطلب: ${whatsapp.requestNumber}`,
           stationId ? `📍 رقم المسار: ${stationId}` : "",
           "",
-          "تم إرسال طلب الاشتراك من المنصة، وأرغب في استكمال إجراءات الدفع.",
+          isReactivationRequest
+            ? "تم إرسال طلب إعادة التفعيل من المنصة، وأرغب في سداد المستحق وإعادة تفعيل الكورس."
+            : "تم إرسال طلب الاشتراك من المنصة، وأرغب في استكمال إجراءات الدفع.",
         ]
           .filter(Boolean)
           .join("\n");

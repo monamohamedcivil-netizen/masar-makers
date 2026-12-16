@@ -615,10 +615,8 @@ export async function requestEnrollment(
             ? "تم إرسال طلب إعادة تفعيل الاشتراك."
             : "تم إعادة إرسال طلب الاشتراك.",
         enrollment: renewed,
-        whatsapp:
-          typedExisting.status === "suspended"
-            ? undefined
-            : buildWhatsappData(renewed),
+        // إعادة التفعيل كمان بتروح واتساب (منى 16/12/2026).
+        whatsapp: buildWhatsappData(renewed),
       };
     }
 
