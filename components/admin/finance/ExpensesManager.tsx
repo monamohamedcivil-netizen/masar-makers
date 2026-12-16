@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 
@@ -19,6 +19,7 @@ import {
 
 import { chargeDate } from "@/lib/finance/expense-calc";
 import EditableCell from "./EditableCell";
+import ExpenseChargesPanel from "./ExpenseChargesPanel";
 import SalariesTable from "./SalariesTable";
 import ServicesManager from "./ServicesManager";
 
@@ -51,9 +52,21 @@ const ROW_TONE: Record<ExpenseCategory, string> = {
   salary: "bg-violet-50 hover:bg-violet-100/70 border-r-4 border-r-violet-400",
 };
 
-// «مدفوع إلى» stays visible while scrolling the table sideways (opaque background = row colour).
-const STICKY_CELL =
-  "sticky right-0 z-10 shadow-[-6px_0_8px_-6px_rgba(7,21,46,0.25)]";
+// أول 3 أعمدة (جهة الصرف، النوع، الإجمالي بالجنيه) ثابتة وانتي بتتحركي في الجدول يسار
+// (منى 16/12/2026). خلفية معتمة = لون الصف.
+const STICKY_COLS = [
+  { right: 0, width: 280 },
+  { right: 280, width: 150 },
+  { right: 430, width: 120 },
+] as const;
+const STICKY_CELL = "sticky z-10";
+const stickyStyle = (i: 0 | 1 | 2) => ({
+  right: STICKY_COLS[i].right,
+  minWidth: STICKY_COLS[i].width,
+  width: STICKY_COLS[i].width,
+  maxWidth: STICKY_COLS[i].width,
+  ...(i === 2 ? { boxShadow: "-6px 0 8px -6px rgba(7,21,46,0.25)" } : {}),
+});
 const STICKY_BG: Record<ExpenseCategory, string> = {
   ads: "bg-orange-50",
   platform: "bg-sky-50",
@@ -88,6 +101,9 @@ const FILTER_COLUMNS: Array<{
   label: string;
   options?: Array<{ value: string; label: string }>;
 }> = [
+  { key: "payee", label: "مدفوع إلى" },
+  { key: "category", label: "الفئة", options: CATEGORY_OPTIONS },
+  { key: "egp", label: "الإجمالي (جنيه)" },
   {
     key: "status",
     label: "الحالة",
@@ -96,8 +112,6 @@ const FILTER_COLUMNS: Array<{
       { value: "stopped", label: "متوقف" },
     ],
   },
-  { key: "category", label: "الفئة", options: CATEGORY_OPTIONS },
-  { key: "payee", label: "مدفوع إلى" },
   { key: "period", label: "الدورة", options: PERIOD_OPTIONS },
   { key: "amount", label: "المبلغ لكل دورة" },
   { key: "currency", label: "العملة", options: CURRENCIES },
@@ -106,7 +120,6 @@ const FILTER_COLUMNS: Array<{
   { key: "count", label: "عدد مرات الصرف" },
   { key: "total", label: "الإجمالي" },
   { key: "fx", label: "سعر التحويل" },
-  { key: "egp", label: "الإجمالي (جنيه)" },
   { key: "notes", label: "ملاحظات" },
 ];
 
@@ -155,6 +168,7 @@ export default function ExpensesManager({
   const [tab, setTab] = useState<Tab>(initialTab);
   const [filters, setFilters] = useState<Partial<Record<FilterKey, string>>>({});
   const [message, setMessage] = useState("");
+  const [openCharges, setOpenCharges] = useState<string | null>(null);
 
   useEffect(() => setRows(initial), [initial]);
 
@@ -410,39 +424,23 @@ export default function ExpensesManager({
           <table className="w-max min-w-full text-right">
             <thead className="bg-slate-50">
               <tr className="border-b border-slate-200 text-[11px] font-black text-slate-500">
-                {[
-                  "الحالة",
-                  "الفئة",
-                  "مدفوع إلى",
-                  "الدورة",
-                  "المبلغ لكل دورة",
-                  "العملة",
-                  "من",
-                  "إلى",
-                  "عدد مرات الصرف",
-                  "الإجمالي",
-                  "سعر التحويل",
-                  "الإجمالي (جنيه)",
-                  "ملاحظات",
-                ].map((h) => (
+                {FILTER_COLUMNS.map((col, i) => (
                   <th
-                    key={h}
-                    className={`whitespace-nowrap px-2 py-3 ${
-                      h === "مدفوع إلى" ? `${STICKY_CELL} bg-slate-50` : ""
-                    }`}
+                    key={col.key}
+                    className={`whitespace-nowrap px-2 py-3 ${i < 3 ? `${STICKY_CELL} bg-slate-50` : ""}`}
+                    style={i < 3 ? stickyStyle(i as 0 | 1 | 2) : undefined}
                   >
-                    {h}
+                    {col.key === "count" ? "عدد مرات الصرف / الخصومات" : col.label}
                   </th>
                 ))}
                 <th />
               </tr>
               <tr className="border-b border-slate-200 bg-white">
-                {FILTER_COLUMNS.map((col) => (
+                {FILTER_COLUMNS.map((col, i) => (
                   <th
                     key={col.key}
-                    className={`px-1 py-1.5 font-normal ${
-                      col.key === "payee" ? `${STICKY_CELL} bg-white` : ""
-                    }`}
+                    className={`px-1 py-1.5 font-normal ${i < 3 ? `${STICKY_CELL} bg-white` : ""}`}
+                    style={i < 3 ? stickyStyle(i as 0 | 1 | 2) : undefined}
                   >
                     {col.options ? (
                       <select
@@ -486,13 +484,39 @@ export default function ExpensesManager({
               ) : (
                 visible.map((r) => {
                   const linked = Boolean(r.service_id);
+                  const hasCharges = (r.charges?.length ?? 0) > 0;
                   const ro = (v: string) => (
                     <span className="block whitespace-nowrap px-1.5 text-xs font-semibold text-slate-600">
                       {v}
                     </span>
                   );
                   return (
-                    <tr key={r.id} className={`border-b border-white ${ROW_TONE[r.category]}`}>
+                    <Fragment key={r.id}>
+                    <tr className={`border-b border-white ${ROW_TONE[r.category]}`}>
+                      <td className={`px-1 py-1 ${STICKY_CELL} ${STICKY_BG[r.category]}`} style={stickyStyle(0)}>
+                        <EditableCell
+                          value={r.payee}
+                          width={260}
+                          onSave={(v) => saveLinked(r, "payee", v)}
+                        />
+                        {linked && (
+                          <span className="mt-0.5 inline-block rounded bg-amber-100 px-1 text-[10px] text-amber-800">
+                            مرتبط بجدول الخدمات
+                          </span>
+                        )}
+                      </td>
+                      <td className={`px-1 py-1 ${STICKY_CELL} ${STICKY_BG[r.category]}`} style={stickyStyle(1)}>
+                        <EditableCell
+                          value={r.category}
+                          type="select"
+                          options={linked ? SERVICE_CATEGORY_OPTIONS : CATEGORY_OPTIONS}
+                          width={130}
+                          onSave={(v) => saveLinked(r, "category", v)}
+                        />
+                      </td>
+                      <td className={`px-2 py-1 text-xs font-black text-[#07152E] ${STICKY_CELL} ${STICKY_BG[r.category]}`} style={stickyStyle(2)}>
+                        {fmt(r.total_egp)}
+                      </td>
                       <td className="px-2 py-1">
                         <button
                           type="button"
@@ -506,27 +530,6 @@ export default function ExpensesManager({
                         >
                           {r.is_running ? "● مستمر" : "■ متوقف"}
                         </button>
-                      </td>
-                      <td className="px-1 py-1">
-                        <EditableCell
-                          value={r.category}
-                          type="select"
-                          options={linked ? SERVICE_CATEGORY_OPTIONS : CATEGORY_OPTIONS}
-                          width={130}
-                          onSave={(v) => saveLinked(r, "category", v)}
-                        />
-                      </td>
-                      <td className={`px-1 py-1 ${STICKY_CELL} ${STICKY_BG[r.category]}`}>
-                        <EditableCell
-                          value={r.payee}
-                          width={260}
-                          onSave={(v) => saveLinked(r, "payee", v)}
-                        />
-                        {linked && (
-                          <span className="mt-0.5 inline-block rounded bg-amber-100 px-1 text-[10px] text-amber-800">
-                            مرتبط بجدول الخدمات
-                          </span>
-                        )}
                       </td>
                       <td className="px-1 py-1">
                         <EditableCell
@@ -555,16 +558,22 @@ export default function ExpensesManager({
                           />
                       </td>
                       <td className="px-1 py-1">
-                        <EditableCell
+                        {hasCharges ? (
+                          ro(r.start_month ?? "")
+                        ) : (
+                          <EditableCell
                             value={r.start_month}
                             type="date"
                             width={130}
                             onSave={(v) => saveLinked(r, "start_month", v)}
                           />
+                        )}
                       </td>
                       <td className="px-1 py-1">
                         {r.is_running ? (
                           ro("مستمر حتى اليوم")
+                        ) : hasCharges ? (
+                          ro(r.end_month ?? "")
                         ) : (
                           <EditableCell
                             value={r.end_month}
@@ -575,22 +584,49 @@ export default function ExpensesManager({
                         )}
                       </td>
                       <td className="px-1 py-1">
-                        {r.is_running ? (
-                          ro(String(r.months_count))
+                        {hasCharges ? (
+                          <button
+                            type="button"
+                            onClick={() => setOpenCharges((cur) => (cur === r.id ? null : r.id))}
+                            className={`whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-black ${
+                              openCharges === r.id
+                                ? "bg-[#07152E] text-[#F7B548]"
+                                : "bg-white text-[#07152E] ring-1 ring-slate-200 hover:ring-[#F7B548]"
+                            }`}
+                            title="الخصومات الفعلية عبر الشهور"
+                          >
+                            {r.months_count} خصم {openCharges === r.id ? "▴" : "▾"}
+                          </button>
                         ) : (
-                          <EditableCell
-                            value={r.months_count}
-                            type="number"
-                            width={70}
-                            onSave={(v) => saveLinked(r, "months_count", v)}
-                          />
+                          <div className="flex items-center gap-1">
+                            {r.is_running ? (
+                            ro(String(r.months_count))
+                          ) : (
+                            <EditableCell
+                              value={r.months_count}
+                              type="number"
+                              width={70}
+                              onSave={(v) => saveLinked(r, "months_count", v)}
+                            />
+                          )}
+                            <button
+                              type="button"
+                              onClick={() => setOpenCharges((cur) => (cur === r.id ? null : r.id))}
+                              className="whitespace-nowrap text-[10px] font-black text-slate-400 hover:text-[#A86A12]"
+                              title="سجّلي الخصومات الفعلية بتاريخها وسعر تحويلها"
+                            >
+                              + خصومات
+                            </button>
+                          </div>
                         )}
                       </td>
                       <td className="px-2 py-1 text-xs font-bold text-[#07152E]">
                         {fmt(r.total_amount)} {r.currency}
                       </td>
                       <td className="px-1 py-1" title="سعر تحويل العملة للجنيه يوم الخصم. فاضي = السعر العام.">
-                        {r.currency === "EGP" || linked ? (
+                        {hasCharges ? (
+                          ro("حسب كل خصم")
+                        ) : r.currency === "EGP" || linked ? (
                           ro("—")
                         ) : (
                           <EditableCell
@@ -600,9 +636,6 @@ export default function ExpensesManager({
                             onSave={(v) => save(r.id, "fx_rate", v === "" ? null : v)}
                           />
                         )}
-                      </td>
-                      <td className="px-2 py-1 text-xs font-black text-[#07152E]">
-                        {fmt(r.total_egp)}
                       </td>
                       <td className="px-1 py-1">
                         <EditableCell
@@ -621,6 +654,21 @@ export default function ExpensesManager({
                         </button>
                       </td>
                     </tr>
+                    {openCharges === r.id ? (
+                      <tr className="border-b border-slate-100 bg-amber-50/40">
+                        <td colSpan={14} className="px-3 py-3">
+                          <div className="sticky right-3 max-w-[calc(100vw-22rem)]">
+                            <ExpenseChargesPanel
+                              expenseId={r.id}
+                              charges={r.charges ?? []}
+                              defaultCurrency={r.currency}
+                              onError={flash}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    ) : null}
+                    </Fragment>
                   );
                 })
               )}
