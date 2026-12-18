@@ -35,5 +35,5 @@ export type CertificateViewModel = {
   metadata: Record<string, unknown>;
 
   /** شكل الرسم: شهادات الكورسات (الافتراضي) أو شهادة الامتنان. */
-  layout?: "course" | "gratitude";
+  layout?: "course" | "gratitude" | "loyalty";
 };

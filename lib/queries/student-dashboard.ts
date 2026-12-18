@@ -185,8 +185,8 @@ export type StudentCertificate = {
   primaryColor: string;
   secondaryColor: string;
   isNew: boolean;
-  /** شهادة الامتنان (من التكريمات) — بتظهر دايمًا أول واحدة. */
-  kind?: "course" | "gratitude";
+  /** شهادات التكريم: الوفاء والامتنان أولًا، وبعدها الامتنان، وبعدها شهادات الكورسات. */
+  kind?: "course" | "gratitude" | "loyalty";
 };
 
 
@@ -208,7 +208,7 @@ export type StudentDashboardData = {
   studentName: string;
   /** حساب مدرب (profiles.role = instructor): شارة مميزة في صفحة رحلاتي التعليمية. */
   isTrainer?: boolean;
-  /** تكريم 2026: بادج الامتنان (ذهبي) أو بادج التشجيع (برونزي). */
+  /** تكريم 2026: البادج الذهبي أو البادج البرونزي. */
   honorTier?: "gold" | "bronze" | null;
   studentEmail: string;
   studentProfile: {
@@ -1046,7 +1046,7 @@ pdfUrl:
   }),
 );
 
-  // تكريمات الطالب: شهادات الامتنان بتفضل دايمًا أول الشهادات في القائمة.
+  // تكريمات الطالب: الوفاء والامتنان ثم الامتنان، دايمًا أول الشهادات في القائمة.
   const honors = await getPublishedHonors(userId);
   const gratitudeCertificates = honors
     .map(honorToStudentCertificate)

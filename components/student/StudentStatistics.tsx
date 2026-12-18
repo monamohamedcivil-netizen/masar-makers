@@ -20,7 +20,7 @@ type StudentStatisticsProps = {
   locale?: "ar" | "en";
   /** حساب مدرب: شارة «مدرب» مميزة بجوار شارة المستوى. */
   isTrainer?: boolean;
-  /** تكريم 2026: بادج الامتنان (ذهبي) أو بادج التشجيع (برونزي). */
+  /** تكريم 2026: البادج الذهبي أو البادج البرونزي. */
   honorTier?: "gold" | "bronze" | null;
 };
 
@@ -170,16 +170,16 @@ export default function StudentStatistics({
           "
           title={
             honorTier === "gold"
-              ? isArabic ? "بادج الامتنان" : "Gratitude badge"
-              : isArabic ? "بادج التشجيع" : "Encouragement badge"
+              ? isArabic ? "البادج الذهبي" : "Gold badge"
+              : isArabic ? "البادج البرونزي" : "Bronze badge"
           }
         >
           <Image
-            src={honorTier === "gold" ? "/images/badges/gratitude-gold.webp" : "/images/badges/encouragement-bronze.webp"}
+            src={honorTier === "gold" ? "/images/badges/gold-badge.webp" : "/images/badges/bronze-badge.webp"}
             alt={
               honorTier === "gold"
-                ? isArabic ? "بادج الامتنان" : "Gratitude badge"
-                : isArabic ? "بادج التشجيع" : "Encouragement badge"
+                ? isArabic ? "البادج الذهبي" : "Gold badge"
+                : isArabic ? "البادج البرونزي" : "Bronze badge"
             }
             fill
             sizes="(max-width: 640px) 64px, 115px"

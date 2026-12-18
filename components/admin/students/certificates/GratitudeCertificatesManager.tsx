@@ -198,7 +198,7 @@ function IssuePanel() {
     <section className="rounded-2xl border border-slate-200 bg-white p-5">
       <h3 className="text-lg font-black text-[#07152E]">✉️ إصدار شهادات امتنان جديدة</h3>
       <p className="mt-1 text-[12px] font-bold leading-6 text-slate-500">
-        كل طالب هياخد دلوقتي: الشهادة بالصورة المستخدمة، وبادج الامتنان، وإشعار تهنئة، وإيميل «تم إصدار شهادة الامتنان».
+        كل طالب هياخد دلوقتي: الشهادة بالصورة المستخدمة، والبادج الذهبي، وإشعار تهنئة، وإيميل «تم إصدار شهادة الامتنان».
       </p>
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         <label className="block text-sm font-black text-[#07152E]">
