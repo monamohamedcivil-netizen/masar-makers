@@ -26,18 +26,28 @@ type HonorRow = {
 };
 
 async function loadRows(db: ReturnType<typeof createAdminClient>) {
-  const base = () =>
-    db
-      .from("student_honors")
-      .is("emailed_at", null)
-      .lte("publish_at", new Date().toISOString())
-      .or("issued_at.not.is.null,has_certificate.eq.false")
-      .order("publish_at")
-      .limit(50);
-  const full = await base().select("id,user_id,email,tier,kind,has_certificate");
-  if (!full.error) return full;
+  // في Supabase لازم select تيجي الأول وبعدها الفلاتر.
+  const now = new Date().toISOString();
+  const full = await db
+    .from("student_honors")
+    .select("id,user_id,email,tier,kind,has_certificate")
+    .is("emailed_at", null)
+    .lte("publish_at", now)
+    .or("issued_at.not.is.null,has_certificate.eq.false")
+    .order("publish_at")
+    .limit(50);
+  if (!full.error) return { data: (full.data ?? []) as unknown as HonorRow[], error: null };
+
   // لو أعمدة الوفاء/الإيميل لسه ما اتضافتش.
-  return base().select("id,user_id,tier,has_certificate");
+  const basic = await db
+    .from("student_honors")
+    .select("id,user_id,tier,has_certificate")
+    .is("emailed_at", null)
+    .lte("publish_at", now)
+    .or("issued_at.not.is.null,has_certificate.eq.false")
+    .order("publish_at")
+    .limit(50);
+  return { data: (basic.data ?? []) as unknown as HonorRow[], error: basic.error };
 }
 
 async function firstNameFor(db: ReturnType<typeof createAdminClient>, row: HonorRow) {
@@ -66,7 +76,7 @@ async function run() {
     console.error("HONORS EMAILS LOAD ERROR:", error.message);
     return NextResponse.json({ ok: false }, { status: 500 });
   }
-  const rows = (data ?? []) as unknown as HonorRow[];
+  const rows = data;
 
   let sent = 0;
   let failed = 0;
