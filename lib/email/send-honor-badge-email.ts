@@ -8,12 +8,13 @@ type Input = {
   studentName: string;
   email: string;
   hasAccount: boolean;
+  subjectPrefix?: string;
 };
 
 const HTML_ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (v: string) => v.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c] ?? c);
 
-export async function sendHonorBadgeEmail({ studentName, email, hasAccount }: Input) {
+export async function sendHonorBadgeEmail({ studentName, email, hasAccount, subjectPrefix = "" }: Input) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://masarmakers.com";
   const badgeUrl = `${appUrl}/images/badges/bronze-badge-email.png`;
   const buttonUrl = hasAccount ? `${appUrl}/dashboard?panel=certificates` : `${appUrl}/register`;
@@ -26,7 +27,9 @@ export async function sendHonorBadgeEmail({ studentName, email, hasAccount }: In
   return resend.emails.send({
     from: "Masar Makers <certificates@masarmakers.com>",
     to: email,
-    subject: "مبروك! البادج البرونزي | Masar Makers 🎖️",
+    // البادج كمرفق يقدر الطالب يحمّله على جهازه.
+    attachments: [{ filename: "Masar-Makers-Bronze-Badge.png", path: `${appUrl}/images/badges/bronze-badge-full.png` }],
+    subject: `${subjectPrefix}مبروك! البادج البرونزي | Masar Makers 🎖️`,
     html: `
       <div dir="rtl" style="margin:0;padding:0;background:#f4f6f9;font-family:Arial,Tahoma,sans-serif;">
         <div style="max-width:600px;margin:0 auto;padding:35px 20px;">
@@ -45,7 +48,7 @@ export async function sendHonorBadgeEmail({ studentName, email, hasAccount }: In
               إنت قربت جدًا من إتمام رحلات مسار تصميم الطرق، ومستنيينك تكمّل الرحلة.
             </p>
             <a href="${buttonUrl}" style="display:inline-block;background:#F7B548;color:#07152E;text-decoration:none;font-size:16px;font-weight:bold;padding:14px 34px;border-radius:10px;">${buttonText}</a>
-            <p style="color:#94a3b8;font-size:12px;line-height:1.7;margin:30px 0 0;">${note}</p>
+            <p style="color:#94a3b8;font-size:12px;line-height:1.7;margin:30px 0 0;">${note}<br />البادج مرفق في الإيميل ده، تقدر تحمّله على جهازك.</p>
           </div>
           <div style="text-align:center;padding:20px;color:#64748b;font-size:12px;">© Masar Makers<br />Professional Learning Journeys</div>
         </div>
