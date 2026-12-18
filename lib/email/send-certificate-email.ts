@@ -9,6 +9,19 @@ type Input = {
   subject?: string;
   intro?: string;
   icon?: string;
+  /** تكريمات: صورة البادج فوق بدل الأيقونة. */
+  badgeUrl?: string;
+  /** تكريمات: صورة الشهادة جوه الإيميل (cid لمرفق بنفس contentId). */
+  certificateImageCid?: string;
+  /** مرفقات (صورة الشهادة/البادج) يقدر الطالب يحمّلها على جهازه. */
+  attachments?: EmailAttachment[];
+};
+
+export type EmailAttachment = {
+  filename: string;
+  content?: Buffer;
+  path?: string;
+  contentId?: string;
 };
 
 export async function sendCertificateEmail({
@@ -19,6 +32,9 @@ export async function sendCertificateEmail({
   subject,
   intro,
   icon,
+  badgeUrl,
+  certificateImageCid,
+  attachments,
 }: Input) {
   const appUrl =
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
@@ -34,6 +50,10 @@ export async function sendCertificateEmail({
 
     subject:
       subject ?? "تم إصدار شهادتك | Masar Makers 🎓",
+
+    ...(attachments?.length
+      ? { attachments: attachments as NonNullable<Parameters<typeof resend.emails.send>[0]["attachments"]> }
+      : {}),
 
     html: `
       <div
@@ -100,7 +120,11 @@ export async function sendCertificateEmail({
                 margin-bottom:14px;
               "
             >
-              ${icon ?? "🎓"}
+              ${
+                badgeUrl
+                  ? `<img src="${badgeUrl}" alt="" width="140" style="display:block;margin:0 auto;width:140px;height:auto;" />`
+                  : icon ?? "🎓"
+              }
             </div>
 
             <h2
@@ -135,6 +159,12 @@ export async function sendCertificateEmail({
             >
               ${courseTitle}
             </p>
+
+            ${
+              certificateImageCid
+                ? `<img src="cid:${certificateImageCid}" alt="${courseTitle}" width="540" style="display:block;margin:0 auto 28px;width:100%;max-width:540px;height:auto;border-radius:8px;border:1px solid #e6e9ee;" />`
+                : ""
+            }
 
             <p
               style="
@@ -174,7 +204,11 @@ export async function sendCertificateEmail({
                 margin:30px 0 0;
               "
             >
-              من صفحة الشهادة يمكنك عرضها وتحميل نسخة PDF.
+              ${
+                attachments?.length
+                  ? "الشهادة والبادج مرفقين في الإيميل ده، تقدر تحمّلهم على جهازك. ومن صفحة الشهادة تقدر كمان تحمّل نسخة PDF."
+                  : "من صفحة الشهادة يمكنك عرضها وتحميل نسخة PDF."
+              }
             </p>
 
           </div>
