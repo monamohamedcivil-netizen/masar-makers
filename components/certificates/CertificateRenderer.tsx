@@ -16,6 +16,10 @@ export default function CertificateRenderer({
     return <GratitudeCertificate certificate={certificate} />;
   }
 
+  if (certificate.layout === "loyalty") {
+    return <LoyaltyCertificate certificate={certificate} />;
+  }
+
   return (
     <div className="overflow-hidden rounded-xl shadow-2xl">
       <div
@@ -85,6 +89,21 @@ minFontSize={16}
 </div>
 </div>
 );
+}
+
+/* شهادة الوفاء والامتنان: صورة جاهزة بالاسم، بتتعرض وتتحمّل زي ما هي. */
+function LoyaltyCertificate({ certificate }: Props) {
+  return (
+    <div className="overflow-hidden rounded-xl shadow-2xl">
+      <div
+        id="certificate-pdf-content"
+        className="relative mx-auto aspect-[1330/714] w-full max-w-[1400px] overflow-hidden bg-white"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={certificate.templateImage} alt="" className="absolute inset-0 h-full w-full object-contain" />
+      </div>
+    </div>
+  );
 }
 
 /*

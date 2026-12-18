@@ -27,15 +27,15 @@ type CertificatesPanelProps = {
 
 const HONOR_BANNER = {
   gold: {
-    src: "/images/badges/gratitude-gold.webp",
-    title: "بادج الامتنان",
-    text: "تقديرًا لالتزامك وجهودك المخلصة في رحلتك التعليمية، أضفنا «بادج الامتنان» لصفحتك وأصدرنا لك «شهادة الامتنان».",
+    src: "/images/badges/gold-badge.webp",
+    title: "البادج الذهبي",
+    text: "تقديرًا لالتزامك وجهودك المخلصة في رحلتك التعليمية، أضفنا «البادج الذهبي» لصفحتك وأصدرنا لك «شهادة الامتنان».",
     tone: "border-[#F7B548]/50 bg-gradient-to-l from-[#FFF8E1] to-white",
   },
   bronze: {
-    src: "/images/badges/encouragement-bronze.webp",
-    title: "بادج التشجيع",
-    text: "تقديرًا لالتزامك ومواصلتك لرحلتك التعليمية، أضفنا «بادج التشجيع» لصفحتك. إنت قربت جدًا من إتمام رحلات مسار تصميم الطرق.",
+    src: "/images/badges/bronze-badge.webp",
+    title: "البادج البرونزي",
+    text: "تقديرًا لالتزامك ومواصلتك لرحلتك التعليمية، أضفنا «البادج البرونزي» لصفحتك. إنت قربت جدًا من إتمام رحلات مسار تصميم الطرق.",
     tone: "border-[#B87333]/40 bg-gradient-to-l from-[#FBEFE4] to-white",
   },
 } as const;
@@ -190,10 +190,10 @@ const [openedCertificates, setOpenedCertificates] =
   const sortedCertificates = useMemo(
     () =>
       [...certificates].sort((first, second) => {
-        // شهادة الامتنان دايمًا أول واحدة، وبعدها الأحدث فالأقدم.
-        const pin =
-          Number(second.kind === "gratitude") -
-          Number(first.kind === "gratitude");
+        // الوفاء والامتنان دايمًا أول واحدة، وبعدها الامتنان، وبعدها الأحدث فالأقدم.
+        const rank = (c: StudentCertificate) =>
+          c.kind === "loyalty" ? 2 : c.kind === "gratitude" ? 1 : 0;
+        const pin = rank(second) - rank(first);
         if (pin !== 0) return pin;
         return (
           new Date(second.issuedAt).getTime() -

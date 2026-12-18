@@ -247,7 +247,7 @@ export async function updateGratitudeReason(id: string, reason: string): Promise
 }
 
 /**
- * إصدار شهادات امتنان جديدة الآن: الشهادة (بالقالب الحالي) + بادج الامتنان + إشعار + إيميل.
+ * إصدار شهادات امتنان جديدة الآن: الشهادة (بالقالب الحالي) + البادج الذهبي + إشعار + إيميل.
  * emails: إيميل في كل سطر.
  */
 export async function issueGratitudeCertificates(input: {
@@ -314,7 +314,7 @@ export async function issueGratitudeCertificates(input: {
         .from("notifications")
         .insert({
           title: "🏅 مبروك! شهادة الامتنان",
-          body: `مبروك يا ${firstName}! ${reason}. أصدرنا لك «شهادة الامتنان» وأضفنا «بادج الامتنان» لصفحتك. اضغط لعرض شهادتك وتحميلها.`,
+          body: `مبروك يا ${firstName}! ${reason}. أصدرنا لك «شهادة الامتنان» وأضفنا «البادج الذهبي» لصفحتك. اضغط لعرض شهادتك وتحميلها.`,
           type: "announcement",
           action_url: "/dashboard?panel=certificates",
         })

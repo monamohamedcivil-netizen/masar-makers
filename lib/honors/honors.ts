@@ -6,18 +6,23 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 /*
  * تكريمات الطلاب (جدول student_honors):
- * - الذهبي: بادج الامتنان + شهادة الامتنان.
- * - البرونزي: بادج التشجيع.
+ * - الذهبي: البادج الذهبي + شهادة الامتنان.
+ * - البرونزي: البادج البرونزي.
+ * - الوفاء (kind = loyalty): «شهادة الوفاء والامتنان» بصورة جاهزة بالاسم (image_path)، من غير بادج،
+ *   وبتظهر دايمًا أول شهادة، وبعدها شهادة الامتنان، وبعدها شهادات الكورسات.
  * لا يظهر أي شيء للطالب قبل publish_at.
  * شهادة الامتنان: صورة القالب فاضية، والسيستم بيكتب الاسم الإنجليزي والتاريخ ورقم الشهادة والـ QR.
  */
 
 export type HonorTier = "gold" | "bronze";
+export type HonorKind = "gratitude" | "loyalty";
 
 export type StudentHonor = {
   id: string;
   userId: string;
   tier: HonorTier;
+  kind: HonorKind;
+  imagePath: string | null;
   season: string;
   hasCertificate: boolean;
   certificateNumber: string | null;
@@ -29,9 +34,12 @@ export type StudentHonor = {
 };
 
 export const HONOR_BADGE: Record<HonorTier, { src: string; ar: string; en: string }> = {
-  gold: { src: "/images/badges/gratitude-gold.webp", ar: "بادج الامتنان", en: "Gratitude badge" },
-  bronze: { src: "/images/badges/encouragement-bronze.webp", ar: "بادج التشجيع", en: "Encouragement badge" },
+  gold: { src: "/images/badges/gold-badge.webp", ar: "البادج الذهبي", en: "Gold badge" },
+  bronze: { src: "/images/badges/bronze-badge.webp", ar: "البادج البرونزي", en: "Bronze badge" },
 };
+
+export const LOYALTY_TITLE_AR = "شهادة الوفاء والامتنان";
+export const LOYALTY_TITLE_EN = "Certificate of Loyalty & Gratitude";
 
 /** القالب الافتراضي لو الشهادة مش مربوطة بقالب. */
 export const GRATITUDE_DEFAULT_TEMPLATE = "/certificates/templates/gratitude/gratitude-blank.webp";
@@ -40,12 +48,17 @@ export const GRATITUDE_TITLE_EN = "Certificate of Gratitude";
 
 const SELECT_BASE = "id,user_id,tier,season,has_certificate,certificate_number,verification_code,publish_at,issued_at";
 const SELECT_FULL = `${SELECT_BASE},reason,template_id`;
+const SELECT_V3 = `${SELECT_FULL},kind,image_path`;
+/** من الأحدث للأقدم: لو عمود معيّن لسه ما اتضافش نجرب الأبسط. */
+const SELECTS = [SELECT_V3, SELECT_FULL, SELECT_BASE];
 
 function toHonor(row: Record<string, unknown>): StudentHonor {
   return {
     id: String(row.id),
     userId: String(row.user_id),
     tier: row.tier === "bronze" ? "bronze" : "gold",
+    kind: row.kind === "loyalty" ? "loyalty" : "gratitude",
+    imagePath: (row.image_path as string | null) ?? null,
     season: String(row.season ?? ""),
     hasCertificate: row.has_certificate === true,
     certificateNumber: (row.certificate_number as string | null) ?? null,
@@ -69,7 +82,7 @@ export function gratitudeTemplateUrl(template: { id: string; image_path: string 
 export async function getPublishedHonors(userId: string): Promise<StudentHonor[]> {
   const db = createAdminClient();
   const now = new Date().toISOString();
-  for (const select of [SELECT_FULL, SELECT_BASE]) {
+  for (const select of SELECTS) {
     try {
       const { data, error } = await db
         .from("student_honors")
@@ -86,27 +99,29 @@ export async function getPublishedHonors(userId: string): Promise<StudentHonor[]
   return [];
 }
 
-/** البادج اللي يظهر للطالب: الذهبي لو عنده، وإلا البرونزي. */
+/** البادج اللي يظهر للطالب: الذهبي لو عنده، وإلا البرونزي (شهادة الوفاء مالهاش بادج). */
 export function honorBadgeTier(honors: StudentHonor[]): HonorTier | null {
-  if (honors.some((h) => h.tier === "gold")) return "gold";
-  if (honors.some((h) => h.tier === "bronze")) return "bronze";
+  const badges = honors.filter((h) => h.kind !== "loyalty");
+  if (badges.some((h) => h.tier === "gold")) return "gold";
+  if (badges.some((h) => h.tier === "bronze")) return "bronze";
   return null;
 }
 
 /** شهادة الامتنان كعنصر في قائمة شهادات الطالب (بتظهر دايمًا قبل شهادات الكورسات). */
 export function honorToStudentCertificate(honor: StudentHonor): StudentCertificate | null {
   if (!honor.hasCertificate || !honor.issuedAt || !honor.certificateNumber) return null;
+  const loyalty = honor.kind === "loyalty";
   return {
     id: honor.id,
     certificateNumber: honor.certificateNumber,
-    courseTitle: GRATITUDE_TITLE_AR,
+    courseTitle: loyalty ? LOYALTY_TITLE_AR : GRATITUDE_TITLE_AR,
     issuedAt: honor.issuedAt,
     previewUrl: null,
     pdfUrl: null,
     primaryColor: "#F7B548",
     secondaryColor: "#07152E",
     isNew: false,
-    kind: "gratitude",
+    kind: loyalty ? "loyalty" : "gratitude",
   };
 }
 
@@ -149,7 +164,7 @@ async function honorRow(column: "id" | "verification_code", value: string) {
   const v = value?.trim();
   if (!v || !/^[0-9a-f-]{36}$/i.test(v)) return null;
   const db = column === "id" ? await createClient() : createAdminClient();
-  for (const select of [SELECT_FULL, SELECT_BASE]) {
+  for (const select of SELECTS) {
     try {
       const { data, error } = await db.from("student_honors").select(select).eq(column, v).maybeSingle();
       if (error) continue;
@@ -171,6 +186,7 @@ export async function getGratitudeCertificate(
 ): Promise<CertificateViewModel | null> {
   const honor = "id" in by ? await honorRow("id", by.id) : await honorRow("verification_code", by.verificationCode);
   if (!honor) return null;
+  if (!honor.userId || honor.userId === "null") return null;
 
   const admin = createAdminClient();
   const { data: profile } = await admin
@@ -196,6 +212,29 @@ export async function getGratitudeCertificate(
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://masarmakers.com";
   const verificationUrl = `${appUrl}/verify/${honor.verificationCode}`;
+
+  // شهادة الوفاء والامتنان: صورة جاهزة بالاسم، بتتعرض زي ما هي.
+  if (honor.kind === "loyalty" && honor.imagePath) {
+    return {
+      id: honor.id,
+      certificateNumber: honor.certificateNumber ?? "",
+      studentName: name,
+      studentNameEn: name,
+      courseTitle: LOYALTY_TITLE_AR,
+      courseTitleEn: LOYALTY_TITLE_EN,
+      courseSlug: "loyalty",
+      certificateType: "integrated",
+      issueDate: formatDate(honor.issuedAt),
+      verificationCode: honor.verificationCode,
+      templateImage: honor.imagePath,
+      verificationUrl,
+      qrValue: verificationUrl,
+      pdfUrl: null,
+      previewUrl: null,
+      metadata: { kind: "loyalty", season: honor.season, reason: honor.reason },
+      layout: "loyalty",
+    };
+  }
 
   return {
     id: honor.id,
