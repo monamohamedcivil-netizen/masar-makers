@@ -103,7 +103,7 @@ export default function LicensesTable({ rows, missing }: Props) {
           <p className="text-[14px] font-black text-[#07152E]">رخص Civil Site Design التعليمية</p>
           <p className="text-[11px] font-semibold text-slate-500">
             أي طالب مشترك في CSD بيظهر هنا لوحده. البداية لو فاضية = تاريخ إرسال الإيميل، والنهاية تلقائي بعد {LICENSE_DAYS} يوم
-            (تقدري تعدّلي الاتنين). الإيميل بيتبعت من licenses@ ونسخة لك ولـ Present Trade و Florin و Andrew.
+            (تقدري تعدّلي الاتنين). الإيميل بالإنجليزي وبيتبعت من licenses@ ونسخة لك ولـ Present Trade و Florin و Andrew.
           </p>
         </div>
         <label className="relative">

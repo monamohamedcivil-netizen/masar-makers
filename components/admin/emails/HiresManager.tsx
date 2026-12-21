@@ -21,13 +21,13 @@ const STATUS_STYLE: Record<HireStatus, string> = {
 
 const FIELDS: Array<{ name: keyof HireRow; label: string; type?: string; required?: boolean; ltr?: boolean; wide?: boolean }> = [
   { name: "fullNameAr", label: "الاسم بالعربي", required: true },
-  { name: "fullNameEn", label: "الاسم بالإنجليزي", ltr: true },
+  { name: "fullNameEn", label: "الاسم بالإنجليزي (بيتكتب في الإيميل)", ltr: true },
   { name: "email", label: "الإيميل", type: "email", required: true, ltr: true },
   { name: "phone", label: "الموبايل / واتساب", ltr: true },
   { name: "nationality", label: "الجنسية" },
   { name: "country", label: "دولة الإقامة" },
-  { name: "jobTitle", label: "المسمى الوظيفي", required: true },
-  { name: "specialty", label: "المجال / الكورسات اللي هيدرّسها" },
+  { name: "jobTitle", label: "المسمى الوظيفي (بالإنجليزي — مثال: Civil 3D Instructor)", required: true, ltr: true },
+  { name: "specialty", label: "المجال / الكورسات (بالإنجليزي)", ltr: true },
   { name: "contractStart", label: "بداية العقد", type: "date" },
   { name: "contractEnd", label: "نهاية العقد", type: "date" },
 ];
@@ -109,7 +109,7 @@ export default function HiresManager({ rows, missing }: Props) {
         <div className="me-auto">
           <p className="text-[14px] font-black text-[#07152E]">التوظيف — المدربين والموظفين الجدد</p>
           <p className="text-[11px] font-semibold text-slate-500">
-            خطاب انضمام رسمي من careers@، والعقد PDF مرفق للتوقيع. نسخة دايمًا لك ولـ info@present-trade.com، والرد بيوصل للاتنين.
+            خطاب انضمام رسمي بالإنجليزي من careers@، والعقد PDF مرفق للتوقيع. نسخة دايمًا لك ولـ info@present-trade.com، والرد بيوصل للاتنين.
           </p>
         </div>
         <button

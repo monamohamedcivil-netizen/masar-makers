@@ -261,9 +261,14 @@ export async function sendLicense(id: string, options: { test?: boolean } = {}):
     let email = firstEmail(license.student_email);
     let name = String(license.student_name ?? "").trim();
     if (license.user_id) {
-      const { data: profile } = await db.from("profiles").select("full_name,email").eq("id", license.user_id).maybeSingle();
+      const { data: profile } = await db
+        .from("profiles")
+        .select("full_name,full_name_en,email")
+        .eq("id", license.user_id)
+        .maybeSingle();
       email = firstEmail(profile?.email) || email;
-      name = String(profile?.full_name ?? "").trim() || name;
+      // الإيميل بالإنجليزي: الاسم الإنجليزي أولًا لو موجود.
+      name = String(profile?.full_name_en ?? "").replace(/\s+/g, " ").trim() || String(profile?.full_name ?? "").trim() || name;
       if (!email) {
         const { data: authUser } = await db.auth.admin.getUserById(String(license.user_id));
         email = firstEmail(authUser?.user?.email);
