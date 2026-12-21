@@ -361,7 +361,7 @@ export default function JourneysRoadView(props: Props) {
 
         <button
           type="button"
-          onClick={openOffersScreen}
+          onClick={() => openOffersScreen()}
           className="mx-auto mt-2 inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#F7B548] px-4 py-1.5 text-xs font-black text-[#07152E] shadow-md transition hover:scale-105 hover:bg-[#FFC766]"
         >
           <Gift className="h-4 w-4" />

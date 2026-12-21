@@ -49,11 +49,18 @@ export const LEARNING_MODE_TABS: TabOption[] = [
 
 export const LEARNING_MODES_PAGE = "/journeys";
 export const JOURNEY_CENTER_PAGE = "/home";
+/** صفحة الطالب: التبويب بيتفتح بـ ?panel= (مثال: الشهادات). */
+export const STUDENT_DASHBOARD_PAGE = "/dashboard";
 
 export const STATIC_PAGES: PageOption[] = [
   { value: "/", label: "الصفحة الرئيسية", tabs: [{ value: "points", label: "شاشة السحب الشهري وطرق زيادة النقاط" }] },
   { value: JOURNEY_CENTER_PAGE, label: "مركز الرحلات", tabs: JOURNEY_CENTER_SECTIONS },
   { value: LEARNING_MODES_PAGE, label: "طرق التعلم", tabs: LEARNING_MODE_TABS },
+  {
+    value: STUDENT_DASHBOARD_PAGE,
+    label: "صفحة الطالب",
+    tabs: [{ value: "certificates", label: "الشهادات والتكريمات" }],
+  },
 ];
 
 export type DestinationSources = {
@@ -85,6 +92,7 @@ export function buildHref(link: LinkConfig | null | undefined): string {
     if (!link.tab) return page;
     if (page === JOURNEY_CENTER_PAGE) return `${page}?section=${encodeURIComponent(link.tab)}`;
     if (page === "/" && link.tab === "points") return "/?points=1";
+    if (page === STUDENT_DASHBOARD_PAGE) return `${page}?panel=${encodeURIComponent(link.tab)}`;
     return `${page}?tab=${encodeURIComponent(link.tab)}`;
   }
   return link.url.trim() || "#";

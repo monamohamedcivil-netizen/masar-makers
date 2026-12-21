@@ -55,11 +55,14 @@ export default function OffersModal({
   open,
   onClose,
   locale,
+  focusId = null,
 }: {
   offers: PopupOffer[];
   open: boolean;
   onClose: () => void;
   locale: Locale;
+  /** عرض يتفتح أمامي ومكبّر على طول (من إشعار). */
+  focusId?: string | null;
 }) {
   const [front, setFront] = useState(0);
   const [mounted, setMounted] = useState(false);
@@ -75,6 +78,21 @@ export default function OffersModal({
     if (open) setFront(0);
     if (!open) setZoomed(null);
   }, [open]);
+
+  // فتح عرض معيّن مكبّر (مرة واحدة لكل طلب، حتى لو العروض لسه بتتحمّل).
+  const [appliedFocus, setAppliedFocus] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || !focusId) {
+      if (!open) setAppliedFocus(null);
+      return;
+    }
+    if (appliedFocus === focusId) return;
+    const index = offers.findIndex((offer) => offer.id === focusId);
+    if (index < 0) return;
+    setFront(index);
+    setZoomed(offers[index]);
+    setAppliedFocus(focusId);
+  }, [open, focusId, offers, appliedFocus]);
 
   useEffect(() => {
     if (!open) return;

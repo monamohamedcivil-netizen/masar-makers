@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/client";
+import { offerIdFromUrl, offersScreenAvailable, openOffersScreen } from "@/components/offers/useOffers";
 
 type Locale = "ar" | "en";
 
@@ -474,6 +475,13 @@ export default function NotificationCenter() {
     }
 
     setOpen(false);
+
+    // إشعار بيفتح صورة عرض منبثق (?offer=<id>): لو الشاشة موجودة في الصفحة دي نفتحها مكانها.
+    const offerId = offerIdFromUrl(notification.actionUrl);
+    if (offerId && offersScreenAvailable()) {
+      openOffersScreen(offerId);
+      return;
+    }
 
     if (notification.actionUrl) {
       /*
