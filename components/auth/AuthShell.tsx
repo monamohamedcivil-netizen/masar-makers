@@ -74,45 +74,46 @@ export default function AuthShell({
           </div>
         </section>
 
-        {/* Visual area: صورة رحلة المنصة (فيها كل الكلام) + الشعار فوق والـ CTA تحت */}
-        <section className="relative hidden overflow-hidden bg-[#07152E] lg:block">
-          {/* نفس الصورة مغبّشة تملأ المساحة حوالين الصورة الأساسية */}
-          <Image
-            src="/images/auth-journey-map.webp"
-            alt=""
-            fill
-            aria-hidden="true"
-            sizes="55vw"
-            className="scale-125 object-cover opacity-80 blur-2xl"
-          />
-          <div className="absolute inset-0 bg-[#07152E]/35" />
+        {/* Visual area: صورة رحلة المنصة على خلفية كحلي نظيفة (بدل الصورة المغبّشة).
+            اللوحة ثابتة بطول الشاشة وانتي بتنزلي في الفورم، والصورة بتذوب في الكحلي من فوق وتحت (منى 21/12/2026). */}
+        <section className="relative hidden bg-[#07152E] lg:block">
+          <div className="sticky top-0 flex h-screen flex-col overflow-hidden">
+            <div className="pointer-events-none absolute left-1/2 top-[-18%] h-[55%] w-[85%] -translate-x-1/2 rounded-full bg-[#1B4D8C]/30 blur-3xl" />
+            <div className="pointer-events-none absolute bottom-[-20%] left-1/2 h-[45%] w-[80%] -translate-x-1/2 rounded-full bg-[#1B4D8C]/25 blur-3xl" />
 
-          <div className="absolute inset-x-0 top-1/2 -translate-y-1/2">
-            <Image
-              src="/images/auth-journey-map.webp"
-              alt="رحلتك في صناع المسار: اختر مسارك، محطتك، رحلتك، وطريقة تعلمك، ثم تابع تقدمك وقدّم مشروعك"
-              width={1800}
-              height={1013}
-              priority
-              sizes="55vw"
-              className="h-auto w-full"
-            />
-          </div>
+            <div className="relative z-10 px-12 pt-10">
+              <Link href="/" className="inline-flex w-fit items-center gap-3">
+                <Image
+                  src="/images/logo/masar-makers-mark.png"
+                  alt="Masar Makers"
+                  width={64}
+                  height={64}
+                  className="h-16 w-16 object-contain drop-shadow-[0_6px_16px_rgba(0,0,0,.45)]"
+                />
 
-          <div className="relative z-10 flex h-full flex-col justify-between p-12 text-white">
-            <Link href="/" className="inline-flex w-fit items-center gap-3">
+                <BrandName />
+              </Link>
+            </div>
+
+            <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center">
               <Image
-                src="/images/logo/masar-makers-mark.png"
-                alt="Masar Makers"
-                width={64}
-                height={64}
-                className="h-16 w-16 object-contain drop-shadow-[0_6px_16px_rgba(0,0,0,.45)]"
+                src="/images/auth-journey-map.webp"
+                alt="رحلتك في صناع المسار: اختر مسارك، محطتك، رحلتك، وطريقة تعلمك، ثم تابع تقدمك وقدّم مشروعك"
+                width={1800}
+                height={1013}
+                priority
+                sizes="55vw"
+                className="h-auto max-h-full w-full object-contain"
+                style={{
+                  WebkitMaskImage:
+                    "linear-gradient(to bottom, transparent 0%, #000 4%, #000 96%, transparent 100%)",
+                  maskImage:
+                    "linear-gradient(to bottom, transparent 0%, #000 4%, #000 96%, transparent 100%)",
+                }}
               />
+            </div>
 
-              <BrandName />
-            </Link>
-
-            <div className="grid grid-cols-3 gap-3">
+            <div className="relative z-10 grid grid-cols-3 gap-3 px-12 pb-10 text-white">
               {[
                 "مسارات احترافية",
                 "تطبيقات عملية",
@@ -120,7 +121,7 @@ export default function AuthShell({
               ].map((item) => (
                 <div
                   key={item}
-                  className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-center text-[12px] font-black backdrop-blur-sm"
+                  className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-center text-[12px] font-black"
                 >
                   <ShieldCheck size={16} className="text-[#F7B548]" />
                   {item}
