@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getComposedCertificateEligibility } from "@/lib/certificates/composed-eligibility";
+import { CERTIFICATE_ELIGIBLE_PERCENT } from "@/lib/certificates/threshold";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { generateCertificateNumber } from "@/lib/certificates";
 import { sendCertificateEmail } from "@/lib/email/send-certificate-email";
@@ -52,6 +53,10 @@ export type CourseCertificateStudent = {
   completedLessons: number;
   totalLessons: number;
   enrolledAt: string | null;
+  /** حالة الاشتراك: active أو suspended (الموقوف بيظهر بالأحمر). */
+  enrollmentStatus: string;
+  /** سبب قفل زرار الإصدار (موقوف / يوم واحد أقل من 80%)، أو null لو مسموح. */
+  issueBlockedReason: string | null;
 };
 
 export type GetCourseCertificateStudentsResult = {
@@ -80,6 +85,7 @@ type EnrollmentRow = {
   completed_lessons: number | string | null;
   total_lessons: number | string | null;
   created_at: string | null;
+  status?: string | null;
 };
 
 type StudentProfileRow = {
@@ -343,6 +349,8 @@ function mapEnrollmentToCertificateStudents(
     completedLessons: toSafeNumber(row.completed_lessons),
     totalLessons: toSafeNumber(row.total_lessons),
     enrolledAt: row.created_at,
+    enrollmentStatus: row.status ?? "active",
+    issueBlockedReason: row.status === "suspended" ? "الاشتراك موقوف" : null,
   }));
 }
 
@@ -463,10 +471,12 @@ const courseLevel: "single" | "split" =
         progress_percent,
         completed_lessons,
         total_lessons,
-        created_at
+        created_at,
+        status
       `)
       .eq("course_id", normalizedCourseId)
-      .eq("status", "active")
+      // المفعّل بس، والموقوف بيظهر بالأحمر وزرار الإصدار مقفول (منى 21/12/2026).
+      .in("status", ["active", "suspended"])
       .order("student_name", {
         ascending: true,
         nullsFirst: false,
@@ -609,11 +619,7 @@ const composedStudents: CourseCertificateStudent[] = composed.flatMap((item) => 
     journeyType: c.type,
     journeyTitle: "يوم واحد + مجاني",
     actionKey: anchor.action_key?.trim() || null,
-    actionTitle: c.complete
-      ? `يوم واحد + مجاني — يغطي كل محاضرات المتكاملة (${c.total}) ✓`
-      : c.eligible
-        ? `يوم واحد + مجاني — أكمل ${c.covered} من ${c.total} محاضرة — إنجاز ${c.percent}% (مستحق)`
-        : `يوم واحد + مجاني — أكمل ${c.covered} من ${c.total} محاضرة — إنجاز ${c.percent}% (إصدار يدوي)`,
+    actionTitle: `يوم واحد + مجاني — مشترك في ${c.subscribed} من ${c.total} محاضرة (${c.subscribedPercent}%) — أكمل ${c.covered} — إنجاز ${c.percent}%`,
     certificateStatus: null,
     certificateIssuedAt: null,
     certificateReadyAt: null,
@@ -622,6 +628,12 @@ const composedStudents: CourseCertificateStudent[] = composed.flatMap((item) => 
     completedLessons: c.covered,
     totalLessons: c.total,
     enrolledAt: anchor.created_at,
+    enrollmentStatus: item.anchorSuspended ? "suspended" : "active",
+    issueBlockedReason: item.anchorSuspended
+      ? "الاشتراك موقوف"
+      : c.canIssue
+        ? null
+        : `مشترك في ${c.subscribedPercent}% بس من محاضرات المتكاملة — لازم ${CERTIFICATE_ELIGIBLE_PERCENT}%`,
   }));
 });
 
@@ -899,6 +911,13 @@ const certificateType = input.certificateType;
         };
       }
       composedTypes = mine.coverage.map((c) => c.type);
+      const coverage = mine.coverage.find((c) => c.type === certificateType);
+      if (coverage && !coverage.canIssue) {
+        return {
+          success: false,
+          message: `الطالب مشترك في ${coverage.subscribedPercent}% بس من محاضرات الرحلة المتكاملة (${coverage.subscribed} من ${coverage.total}). الإصدار بيتفعّل من ${CERTIFICATE_ELIGIBLE_PERCENT}%.`,
+        };
+      }
     }
 
     const { data: currentCertificate } = await supabase

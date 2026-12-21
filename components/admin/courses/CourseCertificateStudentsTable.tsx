@@ -350,7 +350,13 @@ const isIssuing =
               return (
                 <tr
                   key={student.enrollmentId}
-                  className="align-middle transition hover:bg-slate-50/70"
+                  className={`align-middle transition ${
+                    student.enrollmentStatus === "suspended"
+                      ? "bg-red-50 hover:bg-red-100"
+                      : student.journeyTitle === "يوم واحد + مجاني"
+                        ? "bg-sky-50 hover:bg-sky-100"
+                        : "hover:bg-slate-50/70"
+                  }`}
                 >
                   <td className="px-4 py-4">
                     <div className="flex min-w-0 items-center gap-3">
@@ -459,9 +465,11 @@ const isIssuing =
                       <button
   type="button"
   onClick={() => handleIssueCertificate(student)}
-  disabled={!hasSavedTemplate || isPending}
+  disabled={!hasSavedTemplate || isPending || Boolean(student.issueBlockedReason)}
   title={
-    !hasSavedTemplate
+    student.issueBlockedReason
+      ? student.issueBlockedReason
+      : !hasSavedTemplate
       ? "احفظي قالب الشهادة أولًا"
       : isIssuing
         ? "جارٍ إصدار الشهادة"
