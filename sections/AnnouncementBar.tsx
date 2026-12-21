@@ -488,6 +488,7 @@ const { data, error } = await supabase
         offers={offersState.offers}
         open={offersState.open}
         onClose={offersState.close}
+        focusId={offersState.focusId}
         locale={locale}
       />
     </section>
