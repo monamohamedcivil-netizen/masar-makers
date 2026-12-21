@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOfferSelf } from "@/lib/links/destinations";
 
 export type PlatformAnnouncementType =
   | "offer"
@@ -191,6 +192,16 @@ export async function createPlatformAnnouncement(input: {
     };
   }
 
+  // زرار «يفتح صورة الإعلان المنبثق»: الرابط محتاج رقم الإعلان اللي لسه اتعمل.
+  const createdId = created?.id as string | undefined;
+  const createdHref = input.href?.trim() || "#";
+  if (createdId && resolveOfferSelf(createdHref, createdId) !== createdHref) {
+    await supabase
+      .from("platform_announcements")
+      .update({ href: resolveOfferSelf(createdHref, createdId) })
+      .eq("id", createdId);
+  }
+
   revalidatePath("/admin/content/announcements");
   revalidatePath("/");
 
@@ -267,7 +278,7 @@ export async function updatePlatformAnnouncement(
       description_en: input.descriptionEn?.trim() || null,
       button_text: input.buttonText?.trim() || "التفاصيل",
       button_text_en: input.buttonTextEn?.trim() || "Details",
-      href: input.href?.trim() || "#",
+      href: resolveOfferSelf(input.href?.trim() || "#", id) || "#",
       opens_chat: Boolean(input.opensChat),
       chat_reply: input.chatReply?.trim() || null,
       chat_reply_en: input.chatReplyEn?.trim() || null,

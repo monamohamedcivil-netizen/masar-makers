@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { openMasarChat } from "@/lib/webchat/client";
 import OffersGiftButton from "@/components/offers/OffersGiftButton";
 import OffersModal from "@/components/offers/OffersModal";
-import { useOffers } from "@/components/offers/useOffers";
+import { offerIdFromUrl, openOffersScreen, useOffers } from "@/components/offers/useOffers";
 
 import {
   Gift,
@@ -234,6 +234,12 @@ const { data, error } = await supabase
     }
   })();
 
+  // زرار «يفتح صورة الإعلان المنبثق»: /dashboard?offer=<id> → يفتح الصورة مكبّرة مكانها.
+  const opensOfferId = (() => {
+    if (!href || href === "#" || isExternalLink) return null;
+    return offerIdFromUrl(href);
+  })();
+
   function openPointsScreen() {
     window.dispatchEvent(
       new CustomEvent("masar:open-monthly-draw", {
@@ -311,10 +317,16 @@ const { data, error } = await supabase
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  {opensChat || opensPoints ? (
+                  {opensChat || opensPoints || opensOfferId ? (
                     <button
                       type="button"
-                      onClick={opensPoints ? openPointsScreen : openAnnouncementChat}
+                      onClick={
+                        opensOfferId
+                          ? () => openOffersScreen(opensOfferId)
+                          : opensPoints
+                            ? openPointsScreen
+                            : openAnnouncementChat
+                      }
                       className={ctaClassMobile}
                     >
                       <span className="truncate">{buttonText}</span>
@@ -447,10 +459,16 @@ const { data, error } = await supabase
               </div>
 
               <div className="flex shrink-0 items-center gap-3">
-                {opensChat || opensPoints ? (
+                {opensChat || opensPoints || opensOfferId ? (
                   <button
                     type="button"
-                    onClick={opensPoints ? openPointsScreen : openAnnouncementChat}
+                    onClick={
+                        opensOfferId
+                          ? () => openOffersScreen(opensOfferId)
+                          : opensPoints
+                            ? openPointsScreen
+                            : openAnnouncementChat
+                      }
                     className={ctaClassDesktop}
                   >
                     {buttonText}

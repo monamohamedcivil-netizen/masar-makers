@@ -849,6 +849,7 @@ export default function AnnouncementsManager({
           ) : (
             <Field label="وجهة الزر (اختاري من القائمة)" className="md:col-span-2">
               <DestinationPicker
+                allowOffer
                 value={
                   form.linkConfig ?? { kind: "custom", url: form.href === "#" ? "" : form.href }
                 }

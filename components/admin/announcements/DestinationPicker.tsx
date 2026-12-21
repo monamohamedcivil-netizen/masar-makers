@@ -14,6 +14,7 @@ const KIND_LABELS: Record<LinkConfig["kind"], string> = {
   whatsapp: "رسالة واتساب",
   page: "صفحة في المنصة",
   custom: "رابط مخصص",
+  offer: "يفتح صورة الإعلان المنبثق (بتاع الإعلان ده)",
 };
 
 /*
@@ -26,10 +27,13 @@ export default function DestinationPicker({
   value,
   onChange,
   pages,
+  allowOffer = false,
 }: {
   value: LinkConfig;
   onChange: (next: LinkConfig) => void;
   pages: PageOption[];
+  /** زرار الشريط/الإشعار بس: اختيار «يفتح صورة الإعلان المنبثق». */
+  allowOffer?: boolean;
 }) {
   const selectedPage =
     value.kind === "page" ? pages.find((page) => page.value === value.page) : undefined;
@@ -38,6 +42,7 @@ export default function DestinationPicker({
     if (kind === value.kind) return;
     if (kind === "whatsapp") onChange({ kind, number: DEFAULT_WHATSAPP_NUMBER, text: "" });
     else if (kind === "page") onChange({ kind, page: pages[0]?.value ?? "/", tab: "" });
+    else if (kind === "offer") onChange({ kind });
     else onChange({ kind, url: "" });
   }
 
@@ -48,7 +53,9 @@ export default function DestinationPicker({
         onChange={(event) => changeKind(event.target.value as LinkConfig["kind"])}
         className={INPUT}
       >
-        {(Object.keys(KIND_LABELS) as Array<LinkConfig["kind"]>).map((kind) => (
+        {(Object.keys(KIND_LABELS) as Array<LinkConfig["kind"]>)
+          .filter((kind) => kind !== "offer" || allowOffer || value.kind === "offer")
+          .map((kind) => (
           <option key={kind} value={kind}>
             {KIND_LABELS[kind]}
           </option>
@@ -105,6 +112,13 @@ export default function DestinationPicker({
             ))}
           </select>
         </div>
+      ) : null}
+
+      {value.kind === "offer" ? (
+        <p className="rounded-xl bg-[#FFF4DF] px-3 py-2 text-[11px] font-bold text-[#07152E]">
+          الزرار (وزرار الإشعار لو بعتّي الإعلان كإشعار) هيفتح صورة الإعلان المنبثق بتاع الإعلان ده مكبّرة. لازم تفعّلي
+          «إظهار هذا الإعلان في شاشة العروض المنبثقة» وترفعي الصورة تحت.
+        </p>
       ) : null}
 
       {value.kind === "custom" ? (
