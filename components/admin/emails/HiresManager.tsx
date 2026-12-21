@@ -1,13 +1,94 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Briefcase, FileText, FlaskConical, Pencil, Plus, Send, X } from "lucide-react";
+import { Briefcase, FileText, FlaskConical, Pencil, Plus, Search, Send, UserRoundCheck, X } from "lucide-react";
 
-import { getContractUrl, saveHire, sendHire, setHireStatus } from "@/lib/admin/emails/hires";
+import { getContractUrl, saveHire, searchPlatformUsers, sendHire, setHireStatus } from "@/lib/admin/emails/hires";
 import { HIRE_STATUS_LABEL, type HireRow, type HireStatus } from "@/lib/admin/emails/hire-shared";
 
 type Props = { rows: HireRow[]; missing: boolean };
+
+type PlatformUser = Awaited<ReturnType<typeof searchPlatformUsers>>[number];
+
+/* اختيار حد مسجل على المنصة: بيملا البيانات في الفورم، وكل خانة تفضل قابلة للتعديل. */
+function PlatformUserPicker({ onPick }: { onPick: (user: PlatformUser) => void }) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<PlatformUser[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [picked, setPicked] = useState<string>("");
+
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2) {
+      setResults([]);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    const timer = window.setTimeout(async () => {
+      const found = await searchPlatformUsers(term);
+      if (!cancelled) {
+        setResults(found);
+        setLoading(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
+
+  return (
+    <div className="rounded-xl border border-[#F7B548]/50 bg-[#FFFBF2] p-3">
+      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-black text-[#07152E]">
+        <UserRoundCheck size={14} className="text-[#C88712]" />
+        اختاري حد مسجل على المنصة (اختياري) — بياناته هتتملا لوحدها وتقدري تعدّليها
+      </p>
+      <label className="relative block">
+        <Search size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="ابحثي بالاسم أو الإيميل..."
+          className={`${INPUT} pr-8`}
+        />
+      </label>
+      {picked ? <p className="mt-2 text-[10px] font-bold text-emerald-700">اتملت بيانات: {picked}</p> : null}
+      {query.trim().length >= 2 ? (
+        <div className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+          {loading ? <p className="px-3 py-2 text-[11px] font-bold text-slate-400">جاري البحث...</p> : null}
+          {!loading && results.length === 0 ? (
+            <p className="px-3 py-2 text-[11px] font-bold text-slate-400">مفيش نتايج.</p>
+          ) : null}
+          {results.map((user) => (
+            <button
+              key={user.id}
+              type="button"
+              onClick={() => {
+                onPick(user);
+                setPicked(user.fullNameAr || user.email);
+                setQuery("");
+                setResults([]);
+              }}
+              className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 text-right last:border-b-0 hover:bg-[#FFF4DF]"
+            >
+              <span>
+                <span className="block text-[12px] font-black text-[#07152E]">{user.fullNameAr || "—"}</span>
+                <span className="block text-[10px] font-semibold text-slate-400" dir="ltr">
+                  {user.email}
+                </span>
+              </span>
+              <span className="shrink-0 text-[10px] font-bold text-slate-500">
+                {[user.country, user.role === "instructor" ? "مدرب" : ""].filter(Boolean).join(" · ")}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 const INPUT =
   "w-full rounded-xl border border-slate-200 bg-[#FAFBFC] px-3 py-2 text-[12px] font-semibold text-[#07152E] outline-none focus:border-[#F7B548] focus:bg-white";
@@ -38,6 +119,23 @@ export default function HiresManager({ rows, missing }: Props) {
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+
+  function fillFromUser(user: PlatformUser) {
+    const form = formRef.current;
+    if (!form) return;
+    const values: Record<string, string> = {
+      fullNameAr: user.fullNameAr,
+      fullNameEn: user.fullNameEn,
+      email: user.email,
+      phone: user.phone,
+      country: user.country,
+    };
+    for (const [name, value] of Object.entries(values)) {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLInputElement && value) field.value = value;
+    }
+  }
 
   if (missing) {
     return (
@@ -133,6 +231,7 @@ export default function HiresManager({ rows, missing }: Props) {
 
       {editing ? (
         <form
+          ref={formRef}
           key={current?.id ?? "new"}
           onSubmit={(e) => {
             e.preventDefault();
@@ -147,6 +246,8 @@ export default function HiresManager({ rows, missing }: Props) {
             </button>
           </div>
           {current ? <input type="hidden" name="id" value={current.id} /> : null}
+
+          <PlatformUserPicker onPick={fillFromUser} />
 
           <div className="grid gap-3 md:grid-cols-2">
             {FIELDS.map((field) => (

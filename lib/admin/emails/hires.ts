@@ -203,3 +203,28 @@ export async function getContractUrl(id: string): Promise<Result & { url?: strin
     return fail(error);
   }
 }
+
+/** بحث في المسجلين على المنصة (الاسم أو الإيميل) علشان بيانات الموظف تتملا لوحدها. */
+export async function searchPlatformUsers(query: string): Promise<
+  Array<{ id: string; fullNameAr: string; fullNameEn: string; email: string; phone: string; country: string; role: string }>
+> {
+  await requireAdmin();
+  const term = query.replace(/[%_,()]/g, " ").trim().slice(0, 60);
+  if (term.length < 2) return [];
+  const { data } = await createAdminClient()
+    .from("profiles")
+    .select("id,full_name,full_name_en,email,phone,country,role")
+    .or(`full_name.ilike.%${term}%,full_name_en.ilike.%${term}%,email.ilike.%${term}%`)
+    .order("full_name")
+    .limit(10);
+  const text = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
+  return ((data ?? []) as Array<Record<string, unknown>>).map((p) => ({
+    id: String(p.id),
+    fullNameAr: text(p.full_name),
+    fullNameEn: text(p.full_name_en),
+    email: firstEmail(p.email),
+    phone: text(p.phone),
+    country: text(p.country),
+    role: text(p.role),
+  }));
+}
