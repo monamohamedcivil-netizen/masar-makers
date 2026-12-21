@@ -11,7 +11,19 @@ export const DEFAULT_WHATSAPP_NUMBER = "201031885659";
 export type LinkConfig =
   | { kind: "whatsapp"; number: string; text: string }
   | { kind: "page"; page: string; tab: string }
-  | { kind: "custom"; url: string };
+  | { kind: "custom"; url: string }
+  /** يفتح صورة الإعلان المنبثق بتاع الإعلان ده نفسه (مكبّرة) — زرار الشريط والإشعار. */
+  | { kind: "offer" };
+
+/** علامة مؤقتة في الرابط بتتبدل برقم الإعلان بعد الحفظ (?offer=<id>). */
+export const OFFER_SELF = "self";
+export const OFFER_SELF_HREF = `/dashboard?offer=${OFFER_SELF}`;
+
+/** بيبدّل ?offer=self برقم الإعلان. */
+export function resolveOfferSelf(href: string | null | undefined, announcementId: string) {
+  const value = href?.trim() ?? "";
+  return value.includes(`offer=${OFFER_SELF}`) ? value.replace(`offer=${OFFER_SELF}`, `offer=${announcementId}`) : value;
+}
 
 export type TabOption = { value: string; label: string };
 export type PageOption = { value: string; label: string; tabs: TabOption[] };
@@ -81,6 +93,7 @@ const digits = (v: string) => v.replace(/\D/g, "");
 /** الرابط النهائي المحفوظ في الإعلان. */
 export function buildHref(link: LinkConfig | null | undefined): string {
   if (!link) return "#";
+  if (link.kind === "offer") return OFFER_SELF_HREF;
   if (link.kind === "whatsapp") {
     const number = digits(link.number) || DEFAULT_WHATSAPP_NUMBER;
     const text = link.text.trim();
@@ -111,6 +124,7 @@ export function parseLinkConfig(value: unknown): LinkConfig | null {
     return { kind: "page", page, tab: String(v.tab ?? "") };
   }
   if (v.kind === "custom") return { kind: "custom", url: String(v.url ?? "") };
+  if (v.kind === "offer") return { kind: "offer" };
   return null;
 }
 
