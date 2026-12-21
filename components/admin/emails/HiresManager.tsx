@@ -43,6 +43,9 @@ const KIND_TEXT = {
   },
 } as const;
 
+/** لو الموقع اتحدّث والصفحة مفتوحة من قبلها، أوامر الحفظ القديمة بترفض. */
+const STALE_PAGE = "ما اتحفظش — غالبًا الموقع اتحدّث والصفحة مفتوحة من قبلها. اعملي تحديث للصفحة (Refresh) وجربي تاني.";
+
 type PlatformUser = Awaited<ReturnType<typeof searchPlatformUsers>>[number];
 
 /* اختيار حد مسجل على المنصة: بيملا البيانات في الفورم، وكل خانة تفضل قابلة للتعديل. */
@@ -198,12 +201,17 @@ export default function HiresManager({ rows, missing, kind = "hire" }: Props) {
     setBusy("form");
     setFeedback(null);
     startTransition(async () => {
-      const result = await saveHire(data);
-      setBusy(null);
-      setFeedback({ ok: result.success, text: result.message });
-      if (result.success) {
-        setEditing(null);
-        router.refresh();
+      try {
+        const result = await saveHire(data);
+        setFeedback({ ok: result.success, text: result.message });
+        if (result.success) {
+          setEditing(null);
+          router.refresh();
+        }
+      } catch {
+        setFeedback({ ok: false, text: STALE_PAGE });
+      } finally {
+        setBusy(null);
       }
     });
   }
@@ -219,10 +227,15 @@ export default function HiresManager({ rows, missing, kind = "hire" }: Props) {
     setBusy(row.id);
     setFeedback(null);
     startTransition(async () => {
-      const result = await sendHire(row.id, { test });
-      setBusy(null);
-      setFeedback({ ok: result.success, text: result.message });
-      router.refresh();
+      try {
+        const result = await sendHire(row.id, { test });
+        setFeedback({ ok: result.success, text: result.message });
+        router.refresh();
+      } catch {
+        setFeedback({ ok: false, text: STALE_PAGE });
+      } finally {
+        setBusy(null);
+      }
     });
   }
 
@@ -328,6 +341,12 @@ export default function HiresManager({ rows, missing, kind = "hire" }: Props) {
             ) : null}
             <input name="contract" type="file" accept="application/pdf,.pdf" className="text-[11px]" />
           </label>
+
+          {feedback && !feedback.ok ? (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[12px] font-bold text-red-700">
+              {feedback.text}
+            </p>
+          ) : null}
 
           <div className="flex gap-2">
             <button
