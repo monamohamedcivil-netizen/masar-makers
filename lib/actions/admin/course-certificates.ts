@@ -383,7 +383,13 @@ const certificateOrder: Record<CertificateType, number> = {
   advanced: 2,
 };
 
+  // الأحدث فوق والأقدم تحت (منى 21/12/2026): المصدرة بتاريخ الإصدار، والباقي بتاريخ الاشتراك.
   return [...students].sort((first, second) => {
+    const time = (row: CourseCertificateStudent) =>
+      Date.parse(row.certificateIssuedAt ?? row.enrolledAt ?? "") || 0;
+    const newest = time(second) - time(first);
+    if (newest !== 0) return newest;
+
     const nameComparison = first.studentName.localeCompare(
       second.studentName,
       "ar",
