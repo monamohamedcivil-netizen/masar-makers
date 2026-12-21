@@ -1,13 +1,128 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Briefcase, FileText, FlaskConical, Pencil, Plus, Send, X } from "lucide-react";
+import { Briefcase, FileText, FlaskConical, Pencil, Plus, Search, Send, UserRoundCheck, X } from "lucide-react";
 
-import { getContractUrl, saveHire, sendHire, setHireStatus } from "@/lib/admin/emails/hires";
-import { HIRE_STATUS_LABEL, type HireRow, type HireStatus } from "@/lib/admin/emails/hire-shared";
+import { getContractUrl, saveHire, searchPlatformUsers, sendHire, setHireStatus } from "@/lib/admin/emails/hires";
+import { HIRE_STATUS_LABEL, type HireKind, type HireRow, type HireStatus } from "@/lib/admin/emails/hire-shared";
 
-type Props = { rows: HireRow[]; missing: boolean };
+type Props = { rows: HireRow[]; missing: boolean; kind?: HireKind };
+
+/* نفس الجدول للتوظيف ولملحق عقود الكورسات — بس العناوين والإيميل بيختلفوا. */
+const KIND_TEXT = {
+  hire: {
+    title: "التوظيف — المدربين والموظفين الجدد",
+    hint: "خطاب انضمام رسمي بالإنجليزي من careers@، والعقد PDF مرفق للتوقيع. نسخة دايمًا لك ولـ info@present-trade.com، والرد بيوصل للاتنين.",
+    add: "موظف جديد",
+    formNew: "موظف / مدرب جديد",
+    jobTitle: "المسمى الوظيفي (بالإنجليزي — مثال: Civil 3D Instructor)",
+    specialty: "المجال / الكورسات (بالإنجليزي)",
+    start: "بداية العقد",
+    end: "نهاية العقد",
+    file: "عقد العمل (PDF) — بيتبعت مرفق مع الإيميل",
+    jobColumn: "المسمى الوظيفي",
+    contractColumn: "العقد",
+    empty: "لسه مفيش موظفين — اضغطي «موظف جديد».",
+    mail: "إيميل التوظيف",
+  },
+  annex: {
+    title: "ملحق عقود الكورسات",
+    hint: "إيميل رسمي بالإنجليزي من careers@ والملحق PDF مرفق للتوقيع. نسخة دايمًا لك ولـ info@present-trade.com، والرد بيوصل للاتنين.",
+    add: "ملحق جديد",
+    formNew: "ملحق عقد كورس جديد",
+    jobTitle: "الكورس (بالإنجليزي — مثال: Civil 3D Advanced Journey)",
+    specialty: "تفاصيل الملحق (بالإنجليزي)",
+    start: "بداية الملحق",
+    end: "نهاية الملحق",
+    file: "ملحق العقد (PDF) — بيتبعت مرفق مع الإيميل",
+    jobColumn: "الكورس",
+    contractColumn: "الملحق",
+    empty: "لسه مفيش ملاحق — اضغطي «ملحق جديد».",
+    mail: "إيميل ملحق العقد",
+  },
+} as const;
+
+type PlatformUser = Awaited<ReturnType<typeof searchPlatformUsers>>[number];
+
+/* اختيار حد مسجل على المنصة: بيملا البيانات في الفورم، وكل خانة تفضل قابلة للتعديل. */
+function PlatformUserPicker({ onPick }: { onPick: (user: PlatformUser) => void }) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<PlatformUser[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [picked, setPicked] = useState<string>("");
+
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2) {
+      setResults([]);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    const timer = window.setTimeout(async () => {
+      const found = await searchPlatformUsers(term);
+      if (!cancelled) {
+        setResults(found);
+        setLoading(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
+
+  return (
+    <div className="rounded-xl border border-[#F7B548]/50 bg-[#FFFBF2] p-3">
+      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-black text-[#07152E]">
+        <UserRoundCheck size={14} className="text-[#C88712]" />
+        اختاري حد مسجل على المنصة (اختياري) — بياناته هتتملا لوحدها وتقدري تعدّليها
+      </p>
+      <label className="relative block">
+        <Search size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="ابحثي بالاسم أو الإيميل..."
+          className={`${INPUT} pr-8`}
+        />
+      </label>
+      {picked ? <p className="mt-2 text-[10px] font-bold text-emerald-700">اتملت بيانات: {picked}</p> : null}
+      {query.trim().length >= 2 ? (
+        <div className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+          {loading ? <p className="px-3 py-2 text-[11px] font-bold text-slate-400">جاري البحث...</p> : null}
+          {!loading && results.length === 0 ? (
+            <p className="px-3 py-2 text-[11px] font-bold text-slate-400">مفيش نتايج.</p>
+          ) : null}
+          {results.map((user) => (
+            <button
+              key={user.id}
+              type="button"
+              onClick={() => {
+                onPick(user);
+                setPicked(user.fullNameAr || user.email);
+                setQuery("");
+                setResults([]);
+              }}
+              className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 text-right last:border-b-0 hover:bg-[#FFF4DF]"
+            >
+              <span>
+                <span className="block text-[12px] font-black text-[#07152E]">{user.fullNameAr || "—"}</span>
+                <span className="block text-[10px] font-semibold text-slate-400" dir="ltr">
+                  {user.email}
+                </span>
+              </span>
+              <span className="shrink-0 text-[10px] font-bold text-slate-500">
+                {[user.country, user.role === "instructor" ? "مدرب" : ""].filter(Boolean).join(" · ")}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 const INPUT =
   "w-full rounded-xl border border-slate-200 bg-[#FAFBFC] px-3 py-2 text-[12px] font-semibold text-[#07152E] outline-none focus:border-[#F7B548] focus:bg-white";
@@ -32,12 +147,41 @@ const FIELDS: Array<{ name: keyof HireRow; label: string; type?: string; require
   { name: "contractEnd", label: "نهاية العقد", type: "date" },
 ];
 
-export default function HiresManager({ rows, missing }: Props) {
+export default function HiresManager({ rows, missing, kind = "hire" }: Props) {
+  const t = KIND_TEXT[kind];
+  const fields = FIELDS.map((field) =>
+    field.name === "jobTitle"
+      ? { ...field, label: t.jobTitle }
+      : field.name === "specialty"
+        ? { ...field, label: t.specialty }
+        : field.name === "contractStart"
+          ? { ...field, label: t.start }
+          : field.name === "contractEnd"
+            ? { ...field, label: t.end }
+            : field,
+  );
   const router = useRouter();
   const [editing, setEditing] = useState<HireRow | "new" | null>(rows.length === 0 ? "new" : null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+
+  function fillFromUser(user: PlatformUser) {
+    const form = formRef.current;
+    if (!form) return;
+    const values: Record<string, string> = {
+      fullNameAr: user.fullNameAr,
+      fullNameEn: user.fullNameEn,
+      email: user.email,
+      phone: user.phone,
+      country: user.country,
+    };
+    for (const [name, value] of Object.entries(values)) {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLInputElement && value) field.value = value;
+    }
+  }
 
   if (missing) {
     return (
@@ -68,7 +212,7 @@ export default function HiresManager({ rows, missing }: Props) {
     if (!test) {
       const contract = row.hasContract ? "ومعاه العقد مرفق" : "من غير عقد مرفق";
       const again = row.emailSentAt ? `\n\nملحوظة: الإيميل اتبعت قبل كده.` : "";
-      if (!window.confirm(`هيتبعت إيميل التوظيف لـ ${row.fullNameAr} (${row.email}) ${contract}، ونسخة لك ولـ Present Trade.${again}\n\nمتابعة؟`)) {
+      if (!window.confirm(`هيتبعت ${t.mail} لـ ${row.fullNameAr} (${row.email}) ${contract}، ونسخة لك ولـ Present Trade.${again}\n\nمتابعة؟`)) {
         return;
       }
     }
@@ -107,17 +251,15 @@ export default function HiresManager({ rows, missing }: Props) {
           <Briefcase size={17} />
         </span>
         <div className="me-auto">
-          <p className="text-[14px] font-black text-[#07152E]">التوظيف — المدربين والموظفين الجدد</p>
-          <p className="text-[11px] font-semibold text-slate-500">
-            خطاب انضمام رسمي بالإنجليزي من careers@، والعقد PDF مرفق للتوقيع. نسخة دايمًا لك ولـ info@present-trade.com، والرد بيوصل للاتنين.
-          </p>
+          <p className="text-[14px] font-black text-[#07152E]">{t.title}</p>
+          <p className="text-[11px] font-semibold text-slate-500">{t.hint}</p>
         </div>
         <button
           type="button"
           onClick={() => setEditing("new")}
           className="inline-flex items-center gap-1.5 rounded-xl bg-[#07152E] px-4 py-2 text-[12px] font-black text-white"
         >
-          <Plus size={14} /> موظف جديد
+          <Plus size={14} /> {t.add}
         </button>
       </div>
 
@@ -133,6 +275,7 @@ export default function HiresManager({ rows, missing }: Props) {
 
       {editing ? (
         <form
+          ref={formRef}
           key={current?.id ?? "new"}
           onSubmit={(e) => {
             e.preventDefault();
@@ -141,15 +284,18 @@ export default function HiresManager({ rows, missing }: Props) {
           className="space-y-4 rounded-2xl border border-[#F7B548]/50 bg-white p-5"
         >
           <div className="flex items-center justify-between">
-            <p className="text-[14px] font-black text-[#07152E]">{current ? `تعديل: ${current.fullNameAr}` : "موظف / مدرب جديد"}</p>
+            <p className="text-[14px] font-black text-[#07152E]">{current ? `تعديل: ${current.fullNameAr}` : t.formNew}</p>
             <button type="button" onClick={() => setEditing(null)} className="text-slate-400 hover:text-slate-600" aria-label="إغلاق">
               <X size={16} />
             </button>
           </div>
           {current ? <input type="hidden" name="id" value={current.id} /> : null}
+          <input type="hidden" name="kind" value={kind} />
+
+          <PlatformUserPicker onPick={fillFromUser} />
 
           <div className="grid gap-3 md:grid-cols-2">
-            {FIELDS.map((field) => (
+            {fields.map((field) => (
               <label key={field.name}>
                 <span className="mb-1 block text-[10px] font-black text-[#07152E]">
                   {field.label} {field.required ? <span className="text-red-500">*</span> : null}
@@ -173,7 +319,7 @@ export default function HiresManager({ rows, missing }: Props) {
 
           <label className="block rounded-xl border border-dashed border-slate-300 bg-[#FAFBFC] p-4">
             <span className="mb-1 block text-[11px] font-black text-[#07152E]">
-              عقد العمل (PDF) — بيتبعت مرفق مع الإيميل
+              {t.file}
             </span>
             {current?.hasContract ? (
               <span className="mb-2 block text-[10px] font-bold text-emerald-700">
@@ -205,8 +351,8 @@ export default function HiresManager({ rows, missing }: Props) {
               <th className={CELL}>الاسم</th>
               <th className={CELL}>التواصل</th>
               <th className={CELL}>الجنسية / الإقامة</th>
-              <th className={CELL}>المسمى الوظيفي</th>
-              <th className={CELL}>العقد</th>
+              <th className={CELL}>{t.jobColumn}</th>
+              <th className={CELL}>{t.contractColumn}</th>
               <th className={CELL}>الحالة</th>
               <th className={CELL}>ملاحظات</th>
               <th className={CELL}>إجراءات</th>
@@ -291,7 +437,7 @@ export default function HiresManager({ rows, missing }: Props) {
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={8} className="px-4 py-8 text-center text-[12px] font-bold text-slate-400">
-                  لسه مفيش موظفين — اضغطي «موظف جديد».
+                  {t.empty}
                 </td>
               </tr>
             ) : null}

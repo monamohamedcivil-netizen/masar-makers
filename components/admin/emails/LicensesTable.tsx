@@ -72,9 +72,10 @@ export default function LicensesTable({ rows, missing }: Props) {
     }
     if (!test) {
       const again = row.sentAt ? `\n\nملحوظة: الإيميل اتبعت له قبل كده يوم ${row.sentAt}.` : "";
+      const paused = row.suspended ? "\n\n⚠️ تنبيه: اشتراك الطالب ده في CSD موقوف." : "";
       if (
         !window.confirm(
-          `هيتبعت إيميل رمز التفعيل لـ ${row.name} (${row.email})، ونسخة لك ولـ Present Trade و Florin و Andrew.${again}\n\nمتابعة؟`,
+          `هيتبعت إيميل رمز التفعيل لـ ${row.name} (${row.email})، ونسخة لك ولـ Present Trade و Florin و Andrew.${again}${paused}\n\nمتابعة؟`,
         )
       ) {
         return;
@@ -167,7 +168,17 @@ export default function LicensesTable({ rows, missing }: Props) {
             {filtered.map((row) => (
               <tr key={row.id} className={busyId === row.id ? "opacity-60" : ""}>
                 <td className={`${CELL} sticky right-0 z-10 bg-white`}>
-                  <p className="font-black text-[#07152E]">{row.name}</p>
+                  <p className="flex flex-wrap items-center gap-1.5 font-black text-[#07152E]">
+                    {row.name}
+                    {row.suspended ? (
+                      <span
+                        className="rounded-md bg-red-50 px-1.5 py-0.5 text-[9px] font-black text-red-700 ring-1 ring-red-200"
+                        title="اشتراكه في CSD موقوف على المنصة"
+                      >
+                        ⏸ موقوف
+                      </span>
+                    ) : null}
+                  </p>
                   <p className="text-[10px] font-semibold text-slate-400" dir="ltr">
                     {row.email || "—"}
                   </p>
