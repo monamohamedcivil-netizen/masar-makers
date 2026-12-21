@@ -3,7 +3,7 @@
 import AccordionPanel from "@/components/admin/common/AccordionPanel";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Mail, Search, Send } from "lucide-react";
+import { Gift, Mail, Paperclip, Search, Send, X } from "lucide-react";
 
 import { getBroadcastAudienceCount } from "@/lib/admin/announcement-broadcast";
 import {
@@ -15,13 +15,30 @@ import {
   getEmailQuota,
   listEmailPickerStudents,
   sendCustomEmail,
+  uploadEmailAttachment,
+  type EmailAttachmentRef,
   type EmailCampaignRow,
   type EmailPickerStudent,
 } from "@/lib/admin/custom-email";
 
 type Props = {
   recentCampaigns: EmailCampaignRow[];
+  /** نوع الإيميل في تبويب «الإيميلات»: إعلان (news@) أو هدية/مكافأة (rewards@). */
+  kind?: "announcement" | "reward";
 };
+
+const KIND_TEXT = {
+  announcement: {
+    eyebrow: "إيميل إعلان — من news@masarmakers.com",
+    title: "إرسال إعلان (إيميل و/أو إشعار) لكل الطلاب أو لطلاب محددين",
+    hint: "إرسال إعلان (إيميل و/أو إشعار) لكل الطلاب أو لطلاب محددين",
+  },
+  reward: {
+    eyebrow: "إيميل هدية / مكافأة — من rewards@masarmakers.com بتصميم ذهبي",
+    title: "إرسال هدية أو مكافأة (إيميل و/أو إشعار) لطلاب محددين أو للكل",
+    hint: "هدايا ومكافآت بتصميم ذهبي، مع إمكانية إرفاق ملف",
+  },
+} as const;
 
 type AudienceMode = "all" | "selected" | "test";
 
@@ -40,7 +57,28 @@ const CHANNEL_LABEL: Record<string, string> = {
   both: "إيميل + إشعار",
 };
 
-export default function CustomEmailComposer({ recentCampaigns }: Props) {
+export default function CustomEmailComposer({ recentCampaigns, kind = "announcement" }: Props) {
+  const kindText = KIND_TEXT[kind];
+  const [attachments, setAttachments] = useState<EmailAttachmentRef[]>([]);
+  const [uploading, setUploading] = useState(false);
+
+  async function addAttachment(file: File | null | undefined) {
+    if (!file) return;
+    setUploading(true);
+    setFeedback(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const result = await uploadEmailAttachment(form);
+      if (result.success && result.attachment) {
+        setAttachments((current) => [...current, result.attachment!]);
+      } else {
+        setFeedback({ ok: false, text: result.message });
+      }
+    } finally {
+      setUploading(false);
+    }
+  }
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [buttonText, setButtonText] = useState("");
@@ -200,6 +238,8 @@ export default function CustomEmailComposer({ recentCampaigns }: Props) {
           email: sendEmailChannel,
           notify: sendNotifyChannel,
         },
+        kind,
+        attachments,
       });
 
       setFeedback({ ok: result.success, text: result.message });
@@ -212,6 +252,7 @@ export default function CustomEmailComposer({ recentCampaigns }: Props) {
         setButtonText("");
         setButtonUrl("");
         setSelected(new Set());
+        setAttachments([]);
       }
     });
   }
@@ -220,7 +261,7 @@ export default function CustomEmailComposer({ recentCampaigns }: Props) {
     <div className="space-y-5">
     <AccordionPanel
       title="إيميل جديد"
-      hint="إرسال رسالة (إيميل و/أو إشعار) لكل الطلاب أو لطلاب محددين"
+      hint={kindText.hint}
       open={openNew}
       onToggle={() => setOpenNew((v) => !v)}
     >
@@ -228,14 +269,14 @@ export default function CustomEmailComposer({ recentCampaigns }: Props) {
       <header className="flex items-center justify-between gap-4 border-b border-slate-200 bg-[#F8FAFC] px-5 py-4">
         <div>
           <p className="text-[10px] font-black text-[#C88712]">
-            إيميل مخصص
+            {kindText.eyebrow}
           </p>
           <h2 className="mt-0.5 text-[18px] font-black text-[#07152E]">
-            إرسال رسالة (إيميل و/أو إشعار) لكل الطلاب أو لطلاب محددين
+            {kindText.title}
           </h2>
         </div>
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF4DF] text-[#C88712]">
-          <Mail size={18} />
+          {kind === "reward" ? <Gift size={18} /> : <Mail size={18} />}
         </span>
       </header>
 
@@ -304,6 +345,49 @@ export default function CustomEmailComposer({ recentCampaigns }: Props) {
               placeholder="https://masarmakers.com/courses"
             />
           </label>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-[#FAFBFC] p-4">
+          <p className="mb-2 text-[11px] font-black text-[#07152E]">
+            مرفقات (اختياري — PDF أو صورة أو أي ملف، الإجمالي حتى 7 ميجا، بتوصل مع الإيميل بس)
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {attachments.map((a) => (
+              <span
+                key={a.path}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#07152E] ring-1 ring-slate-200"
+              >
+                <Paperclip size={12} />
+                {a.name}
+                <span className="text-slate-400">({Math.max(1, Math.round(a.size / 1024))}KB)</span>
+                <button
+                  type="button"
+                  onClick={() => setAttachments((current) => current.filter((x) => x.path !== a.path))}
+                  className="text-slate-400 hover:text-red-500"
+                  aria-label="حذف المرفق"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+            <label
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-black ring-1 ring-[#F7B548] ${
+                uploading ? "bg-slate-100 text-slate-400" : "bg-[#FFF4DF] text-[#07152E] hover:bg-[#FDEBC8]"
+              }`}
+            >
+              <Paperclip size={12} />
+              {uploading ? "جاري الرفع..." : "إضافة مرفق"}
+              <input
+                type="file"
+                className="hidden"
+                disabled={uploading || attachments.length >= 5}
+                onChange={(e) => {
+                  void addAttachment(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
         </div>
 
         <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
