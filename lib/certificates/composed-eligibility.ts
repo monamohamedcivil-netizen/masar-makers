@@ -13,8 +13,12 @@ import { CERTIFICATE_ELIGIBLE_PERCENT } from "@/lib/certificates/threshold";
  * - كورس بمستوى واحد: شهادة Advanced إذا غطّى كل محاضرات الكورس الاحترافية.
  * - نسبة الإنجاز خاصة بالكورس نفسه (متوسط تقدم محاضرات الرحلة المتكاملة، غير المشترك فيها = 0).
  * - يُعتبر «مستحقًا» (وتصل الإدارة إشعارًا) من 80% نسبة إنجاز؛ الإصدار دائمًا يدوي.
- * لو الرحلة المتكاملة فيها محاضرات غير معروضة له كيوم واحد أو مجاني (أو لم يكملها) → «تغطية جزئية»:
- * لا يستحقها تلقائيًا، لكن الإدارة تقدر تصدرها يدويًا (قرار منى).
+ * لو الرحلة المتكاملة فيها محاضرات غير معروضة له كيوم واحد أو مجاني (أو لم يكملها) → «تغطية جزئية».
+ *
+ * قرار منى (21/12/2026):
+ *  - الصف بيظهر في جدول الشهادات بس لو الطالب عنده اشتراك «يوم واحد» مفعّل في الكورس (المجاني لوحده ما يظهرش).
+ *  - زرار الإصدار بيتفعّل بس لو الطالب مشترك (يوم واحد + مجاني) في 80% على الأقل من محاضرات الرحلة المتكاملة.
+ *  - الاشتراك الموقوف بيظهر بس الإصدار متوقف.
  */
 
 type AnyRow = Record<string, any>;
@@ -34,12 +38,20 @@ export type ComposedTypeCoverage = {
   percent: number;
   /** percent ≥ 80 → «مستحق» (admin is notified). Below → manual issue only. */
   eligible: boolean;
+  /** محاضرات الرحلة المتكاملة اللي الطالب مشترك فيها (يوم واحد + مجاني)، شاهدها أو لأ. */
+  subscribed: number;
+  /** subscribed ÷ total × 100. */
+  subscribedPercent: number;
+  /** subscribedPercent ≥ 80 → زرار الإصدار مفعّل. */
+  canIssue: boolean;
 };
 
 export type ComposedEligibility = {
   userId: string;
-  /** Active one-day / free enrollment the certificate is attached to (latest). */
+  /** اشتراك «يوم واحد» اللي الشهادة بتتسجل عليه (اللي عليه شهادة قبل كده، وإلا الأحدث). */
   anchorEnrollmentId: string;
+  /** اشتراك اليوم الواحد ده موقوف. */
+  anchorSuspended: boolean;
   coverage: ComposedTypeCoverage[];
 };
 
@@ -97,29 +109,45 @@ export async function getComposedCertificateEligibility(
     .from("enrollments")
     .select("id,user_id,journey_type,action_key,status,created_at")
     .eq("course_id", courseId)
-    .eq("status", "active");
+    .in("status", ["active", "suspended"]);
   if (onlyUserId) query = query.eq("user_id", onlyUserId);
   const { data: enrollments } = await query;
   const rows = (enrollments ?? []) as AnyRow[];
 
-  const byUser = new Map<string, { pro: boolean; lessons: Set<string>; anchor: AnyRow | null }>();
+  const ONE_DAY = ["workshop", "one_day", "one_day_workshop"];
+  const byUser = new Map<string, { pro: boolean; lessons: Set<string>; oneDay: AnyRow[]; anchor: AnyRow | null }>();
   for (const e of rows) {
     const userId = String(e.user_id ?? "");
     if (!userId) continue;
-    const entry = byUser.get(userId) ?? { pro: false, lessons: new Set<string>(), anchor: null };
+    const entry = byUser.get(userId) ?? { pro: false, lessons: new Set<string>(), oneDay: [], anchor: null };
     const kind = norm(e.journey_type);
+    // اشتراك احترافي مفعّل (أو موقوف) → شهادته من اشتراكه العادي.
     if (PRO_TYPES.includes(kind)) entry.pro = true;
     else if (NON_PRO.includes(kind)) {
       const lessonId = lessonIdOf(e.action_key);
-      if (lessonId) {
-        entry.lessons.add(lessonId);
-        if (!entry.anchor || String(e.created_at) > String(entry.anchor.created_at)) entry.anchor = e;
-      }
+      if (lessonId) entry.lessons.add(lessonId);
+      if (ONE_DAY.includes(kind)) entry.oneDay.push(e);
     }
     byUser.set(userId, entry);
   }
-  const candidates = [...byUser.entries()].filter(([, v]) => !v.pro && v.anchor && v.lessons.size > 0);
-  if (!candidates.length) return [];
+  // لازم اشتراك «يوم واحد» واحد على الأقل (المجاني لوحده ما يطلعش في جدول الشهادات).
+  const withOneDay = [...byUser.entries()].filter(([, v]) => !v.pro && v.oneDay.length > 0 && v.lessons.size > 0);
+  if (!withOneDay.length) return [];
+
+  // الشهادة بتتسجل على اشتراك يوم واحد عليه شهادة قبل كده، وإلا الأحدث (المفعّل قبل الموقوف).
+  const oneDayIds = withOneDay.flatMap(([, v]) => v.oneDay.map((e) => String(e.id)));
+  const { data: issuedOn } = await db.from("certificates").select("enrollment_id").in("enrollment_id", oneDayIds);
+  const withCertificate = new Set(((issuedOn ?? []) as AnyRow[]).map((c) => String(c.enrollment_id)));
+  for (const [, v] of withOneDay) {
+    const sorted = [...v.oneDay].sort(
+      (a, b) =>
+        Number(withCertificate.has(String(b.id))) - Number(withCertificate.has(String(a.id))) ||
+        Number(b.status === "active") - Number(a.status === "active") ||
+        String(b.created_at).localeCompare(String(a.created_at)),
+    );
+    v.anchor = sorted[0] ?? null;
+  }
+  const candidates = withOneDay.filter(([, v]) => v.anchor);
 
   const { isSplit, lessons } = await professionalLessons(db, courseId);
   const groups: Array<[ComposedCertificateType, string[]]> = isSplit
@@ -151,7 +179,10 @@ export async function getComposedCertificateEligibility(
       // نسبة الإنجاز: تقدم المحاضرات المشترك فيها فقط (غير المشترك = 0) ÷ كل محاضرات الكورس
       const sum = ids.reduce((acc, id) => (v.lessons.has(id) ? acc + (pct.get(`${userId}:${id}`) ?? 0) : acc), 0);
       const percent = Math.round(sum / ids.length);
-      if (percent > 0) {
+      const subscribed = ids.filter((id) => v.lessons.has(id)).length;
+      const subscribedPercent = Math.round((subscribed / ids.length) * 100);
+      // يظهر لو مشترك في محاضرة واحدة على الأقل من الشهادة دي.
+      if (subscribed > 0) {
         coverage.push({
           type,
           covered,
@@ -159,10 +190,20 @@ export async function getComposedCertificateEligibility(
           complete: covered === ids.length,
           percent,
           eligible: percent >= CERTIFICATE_ELIGIBLE_PERCENT,
+          subscribed,
+          subscribedPercent,
+          canIssue: subscribedPercent >= CERTIFICATE_ELIGIBLE_PERCENT,
         });
       }
     }
-    if (coverage.length) out.push({ userId, anchorEnrollmentId: String(v.anchor!.id), coverage });
+    if (coverage.length) {
+      out.push({
+        userId,
+        anchorEnrollmentId: String(v.anchor!.id),
+        anchorSuspended: v.anchor!.status === "suspended",
+        coverage,
+      });
+    }
   }
   return out;
 }

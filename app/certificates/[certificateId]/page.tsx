@@ -2,7 +2,37 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCertificate } from "@/lib/certificates/get-certificate";
 import { markCertificateAsViewed } from "@/lib/actions/student/certificates";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
+
+import WrongAccountNotice from "./WrongAccountNotice";
+
+/** صاحب الشهادة (شهادة كورس أو تكريم) — علشان نقول للزائر يدخل بأنهي حساب بدل 404. */
+async function certificateOwnerEmail(certificateId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(certificateId)) return null;
+  const admin = createAdminClient();
+  const { data: course } = await admin
+    .from("certificates")
+    .select("user_id,status")
+    .eq("id", certificateId)
+    .maybeSingle();
+  let userId = course && course.status === "issued" ? (course.user_id as string | null) : null;
+  if (!course) {
+    const { data: honor } = await admin
+      .from("student_honors")
+      .select("user_id,publish_at")
+      .eq("id", certificateId)
+      .maybeSingle();
+    if (honor && honor.publish_at && new Date(String(honor.publish_at)) <= new Date()) {
+      userId = (honor.user_id as string | null) ?? null;
+    }
+  }
+  if (!userId) return null;
+  const { data: profile } = await admin.from("profiles").select("email").eq("id", userId).maybeSingle();
+  const email = String(profile?.email ?? "").trim();
+  if (!email.includes("@")) return null;
+  const [local, domain] = email.split("@");
+  return { userId, masked: `${local.slice(0, 2)}${"*".repeat(Math.max(2, local.length - 2))}@${domain}` };
+}
 
 import {
   CertificateDownloadButton,
@@ -63,6 +93,17 @@ export default async function CertificatePage({
    * الحالي لا يملك صلاحية الوصول إليها.
    */
   if (!certificate) {
+    // موجودة بس على حساب تاني؟ نقول له يدخل بالحساب الصح بدل 404.
+    const owner = await certificateOwnerEmail(certificateId).catch(() => null);
+    if (owner && owner.userId !== user?.id) {
+      return (
+        <WrongAccountNotice
+          maskedEmail={owner.masked}
+          currentEmail={user?.email ?? ""}
+          nextPath={`/certificates/${encodeURIComponent(certificateId)}?lang=${lang}`}
+        />
+      );
+    }
     notFound();
   }
 
