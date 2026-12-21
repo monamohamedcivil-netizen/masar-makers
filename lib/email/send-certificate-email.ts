@@ -15,6 +15,10 @@ type Input = {
   certificateImageCid?: string;
   /** مرفقات (صورة الشهادة/البادج) يقدر الطالب يحمّلها على جهازه. */
   attachments?: EmailAttachment[];
+  /** رابط زرار «عرض الشهادة» (صفحة التحقق العامة) بدل صفحة الشهادة في حساب الطالب. */
+  viewUrl?: string;
+  /** جملة المرفقات تحت الزرار. */
+  attachmentsNote?: string;
 };
 
 export type EmailAttachment = {
@@ -35,13 +39,16 @@ export async function sendCertificateEmail({
   badgeUrl,
   certificateImageCid,
   attachments,
+  viewUrl,
+  attachmentsNote,
 }: Input) {
   const appUrl =
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
     "https://masarmakers.com";
 
+  // صفحة التحقق العامة بتفتح على أي موبايل من غير تسجيل دخول (منى 21/12/2026).
   const previewUrl =
-    `${appUrl}/certificates/${certificateId}`;
+    viewUrl || `${appUrl}/certificates/${certificateId}`;
 
   return resend.emails.send({
     from: "Masar Makers <certificates@masarmakers.com>",
@@ -205,9 +212,11 @@ export async function sendCertificateEmail({
               "
             >
               ${
-                attachments?.length
-                  ? "الشهادة والبادج مرفقين في الإيميل ده، تقدر تحمّلهم على جهازك. ومن صفحة الشهادة تقدر كمان تحمّل نسخة PDF."
-                  : "من صفحة الشهادة يمكنك عرضها وتحميل نسخة PDF."
+                attachmentsNote
+                  ? attachmentsNote
+                  : attachments?.length
+                    ? "الشهادة والبادج مرفقين في الإيميل ده، تقدر تحمّلهم على جهازك. ومن صفحة الشهادة تقدر كمان تحمّل نسخة PDF."
+                    : "من صفحة الشهادة يمكنك عرضها وتحميل نسخة PDF."
               }
             </p>
 

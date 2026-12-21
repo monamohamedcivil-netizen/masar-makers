@@ -136,6 +136,8 @@ async function sendHonorEmail(db: DB, row: HonorRow, options: { to?: string; sub
       studentName: student.firstName,
       email,
       certificateId: row.id,
+      // صفحة التحقق العامة: بتفتح على أي موبايل من غير تسجيل دخول.
+      ...(row.verification_code ? { viewUrl: `${base}/verify/${row.verification_code}` } : {}),
       courseTitle: "شهادة الوفاء والامتنان 💛",
       subject: `${prefix}تم إصدار شهادة الوفاء والامتنان | Masar Makers 💛`,
       intro: "شكرًا لك على رحلتك المتميزة مع صناع المسار، ونقدّر التزامك ودعمك المستمر لنجاحنا معًا. أصدرنا لك",
@@ -166,6 +168,8 @@ async function sendHonorEmail(db: DB, row: HonorRow, options: { to?: string; sub
       studentName: student.firstName,
       email,
       certificateId: row.id,
+      // صفحة التحقق العامة: بتفتح على أي موبايل من غير تسجيل دخول.
+      ...(row.verification_code ? { viewUrl: `${base}/verify/${row.verification_code}` } : {}),
       courseTitle: "شهادة الامتنان 🏅",
       subject: `${prefix}تم إصدار شهادة الامتنان | Masar Makers 🏅`,
       intro: "تقديرًا لالتزامك وجهودك المخلصة في رحلتك التعليمية، أضفنا «البادج الذهبي» لصفحتك وأصدرنا لك",
