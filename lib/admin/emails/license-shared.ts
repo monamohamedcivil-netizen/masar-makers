@@ -17,6 +17,8 @@ export type LicenseRow = {
   name: string;
   email: string;
   hasAccount: boolean;
+  phone: string;
+  country: string;
   subscription: string;
   enrolledOn: string;
   activationKey: string;
