@@ -67,6 +67,12 @@ function isProgressEligible(
 }
 
 /* ألوان الصف (منى 21/12/2026): الموقوف أحمر، واليوم الواحد أزرق. */
+/* اسم الطالب والكورس ثابتين وانتي بتتحركي في الجدول على الموبايل (منى 21/12/2026). */
+const STICKY_STUDENT_CLASS =
+  "sticky right-0 z-10 w-[140px] min-w-[140px] max-w-[140px] sm:w-[200px] sm:min-w-[200px] sm:max-w-[200px]";
+const STICKY_COURSE_CLASS =
+  "sticky right-[140px] z-10 w-[120px] min-w-[120px] max-w-[120px] sm:right-[200px] sm:w-[150px] sm:min-w-[150px] sm:max-w-[150px] shadow-[-6px_0_8px_-6px_rgba(7,21,46,0.25)]";
+
 function rowTone(row: CertificatesDashboardRow) {
   if (row.enrollmentStatus === "suspended") return "bg-red-50 group-hover:bg-red-100";
   if (isOneDayRow(row)) return "bg-sky-50 group-hover:bg-sky-100";
@@ -821,11 +827,11 @@ function StudentCell({
   row: CertificatesDashboardRow;
 }) {
   return (
-    <td className={`px-2 py-3 ${rowTone(row)}`}>
-      <div className="max-w-[200px] text-right">
+    <td className={`px-2 py-3 ${STICKY_STUDENT_CLASS} ${rowTone(row)}`}>
+      <div className="w-full text-right">
         <Link
           href={`/admin/students/${row.studentId}`}
-          className="font-black text-[#07152E] hover:text-[#C88712]"
+          className="block break-words text-xs font-black leading-5 text-[#07152E] hover:text-[#C88712] sm:text-sm"
         >
           {row.studentName}
         </Link>
@@ -846,7 +852,7 @@ function StudentCell({
 
 function CourseCell({ row }: { row: CertificatesDashboardRow }) {
   return (
-    <td className={`px-2 py-3 text-xs font-black text-[#07152E] ${rowTone(row)}`}>
+    <td className={`px-2 py-3 text-xs font-black text-[#07152E] ${STICKY_COURSE_CLASS} ${rowTone(row)}`}>
       <span className="block leading-5">{row.courseTitle}</span>
       <span className="mt-1 flex flex-wrap items-center justify-center gap-1">
         <CodeBadge value={row.courseCode} />
@@ -896,8 +902,17 @@ function TableShell({
       <table className="w-full min-w-[900px] text-center">
         <thead className="bg-slate-50">
           <tr>
-            {headers.map((header) => (
-              <th key={header} className="px-2 py-3 text-[11px] font-black leading-4 text-slate-500">
+            {headers.map((header, i) => (
+              <th
+                key={header}
+                className={`px-2 py-3 text-[11px] font-black leading-4 text-slate-500 ${
+                  i === 0
+                    ? `${STICKY_STUDENT_CLASS} z-20 bg-slate-50`
+                    : i === 1
+                      ? `${STICKY_COURSE_CLASS} z-20 bg-slate-50`
+                      : ""
+                }`}
+              >
                 {header}
               </th>
             ))}
