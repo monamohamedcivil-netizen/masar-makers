@@ -6,6 +6,20 @@ import { CERTIFICATE_ELIGIBLE_PERCENT } from "@/lib/certificates/threshold";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { generateCertificateNumber } from "@/lib/certificates";
 import { sendCertificateEmail } from "@/lib/email/send-certificate-email";
+import { courseCertificateEmailExtras } from "@/lib/certificates/course-certificate-file";
+
+/** رابط صفحة التحقق + الشهادة PDF مرفقة (لو اترسمت). */
+async function certificateEmailExtras(certificateId: string) {
+  const extras = await courseCertificateEmailExtras(certificateId).catch(() => ({}) as Awaited<
+    ReturnType<typeof courseCertificateEmailExtras>
+  >);
+  return {
+    ...extras,
+    attachmentsNote: extras.attachments?.length
+      ? "الشهادة PDF مرفقة في الإيميل ده، تقدر تحمّلها على جهازك. وزرار «عرض الشهادة» بيفتح صفحة التحقق الرسمية من الشهادة."
+      : undefined,
+  };
+}
 import { getStudentRegistrationInfo } from "@/lib/students/registration-info";
 
 /*
@@ -1317,6 +1331,9 @@ try {
 
     courseTitle,
 
+    // زرار صفحة التحقق العامة + الشهادة PDF مرفقة.
+    ...(await certificateEmailExtras(certificate.id)),
+
   });
 
   await supabase
@@ -1540,6 +1557,7 @@ if (certificateError || !currentCertificate) {
           email: resolvedStudentEmail,
           certificateId: currentCertificate.id,
           courseTitle,
+          ...(await certificateEmailExtras(currentCertificate.id)),
         });
 
         await supabase
