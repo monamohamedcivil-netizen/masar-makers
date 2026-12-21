@@ -153,7 +153,7 @@ export default function LicensesTable({ rows, missing }: Props) {
             <tr>
               <th className={`${CELL} sticky right-0 z-10 w-[210px] bg-[#F8FAFC]`}>الطالب</th>
               <th className={CELL}>نوع الاشتراك</th>
-              <th className={CELL}>تاريخ الاشتراك</th>
+              <th className={CELL} title="أول تاريخ دفع، ولو مفيش دفعة مسجلة: تاريخ تفعيل الاشتراك على المنصة">تاريخ تفعيل الكورس</th>
               <th className={`${CELL} w-[260px]`}>رمز التفعيل</th>
               <th className={`${CELL} w-[140px]`}>بداية التفعيل</th>
               <th className={`${CELL} w-[140px]`}>نهاية التفعيل</th>

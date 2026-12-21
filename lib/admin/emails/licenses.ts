@@ -37,7 +37,10 @@ type Student = {
   phone: string;
   country: string;
   kinds: Set<string>;
+  /** تاريخ تفعيل الكورس = أول تاريخ دفع، ولو مفيش دفعة: تاريخ تفعيل الاشتراك على المنصة. */
   enrolledOn: string;
+  paidOn: string;
+  activatedOn: string;
 };
 
 function kindLabel(kinds: Set<string>) {
@@ -66,7 +69,7 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
     courseIds.length
       ? db
           .from("enrollments")
-          .select("user_id,student_email,student_name,journey_type,status,created_at")
+          .select("user_id,student_email,student_name,journey_type,status,enrolled_at,created_at")
           .in("course_id", courseIds)
           .in("journey_type", KINDS)
           .in("status", ["active", "suspended", "completed"])
@@ -123,6 +126,7 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
     date: unknown,
     phoneRaw?: unknown,
     countryRaw?: unknown,
+    source: "payment" | "enrollment" = "enrollment",
   ) => {
     const email = firstEmail(emailRaw);
     const userId = userIdRaw ? String(userIdRaw) : email ? byEmail.get(email) ?? null : null;
@@ -139,10 +143,16 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
       phone: profile?.phone || "",
       country: profile?.country || "",
       kinds: new Set<string>(),
-      enrolledOn: day,
+      enrolledOn: "",
+      paidOn: "",
+      activatedOn: "",
     };
     if (kind && KINDS.includes(String(kind))) current.kinds.add(String(kind));
-    if (day && (!current.enrolledOn || day < current.enrolledOn)) current.enrolledOn = day;
+    if (day) {
+      if (source === "payment" && (!current.paidOn || day < current.paidOn)) current.paidOn = day;
+      if (source === "enrollment" && (!current.activatedOn || day < current.activatedOn)) current.activatedOn = day;
+    }
+    current.enrolledOn = current.paidOn || current.activatedOn;
     if (!current.name) current.name = String(nameRaw ?? "").trim();
     if (!current.email) current.email = email;
     // الحساب أولًا، ولو ناقص نكمّل من جدول المدفوعات.
@@ -151,9 +161,12 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
     students.set(key, current);
   };
 
-  for (const row of enrollmentRows) add(row.user_id, row.student_email, row.student_name, row.journey_type, row.created_at);
+  for (const row of enrollmentRows) {
+    add(row.user_id, row.student_email, row.student_name, row.journey_type, row.enrolled_at ?? row.created_at);
+  }
   for (const row of paymentRows) {
-    add(row.user_id, row.email, row.student_name, row.journey_kind, row.paid_at ?? row.created_at, row.phone, row.country);
+    // الدفعات بتاريخ دفع بس (من غير تاريخ تسجيلها) علشان تاريخ التفعيل يبقى يوم الدفع الحقيقي.
+    add(row.user_id, row.email, row.student_name, row.journey_kind, row.paid_at, row.phone, row.country, "payment");
   }
 
   return students;
