@@ -17,6 +17,8 @@ export type LicenseRow = {
   name: string;
   email: string;
   hasAccount: boolean;
+  /** اشتراك CSD موقوف على المنصة. */
+  suspended: boolean;
   phone: string;
   country: string;
   subscription: string;

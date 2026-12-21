@@ -37,6 +37,8 @@ type Student = {
   phone: string;
   country: string;
   kinds: Set<string>;
+  /** حالات اشتراكات CSD على المنصة (علشان نعلّم الموقوف). */
+  statuses: Set<string>;
   /**
    * تاريخ تفعيل الكورس = يوم قبول الاشتراك على المنصة (إشعار «تم قبول اشتراكك» في محطة CSD).
    * الطلاب القدام المستوردين من الإكسيل مالهمش قبول على المنصة → تاريخهم في الإكسيل.
@@ -131,6 +133,7 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
     phoneRaw?: unknown,
     countryRaw?: unknown,
     source: "payment" | "enrollment" = "enrollment",
+    status?: unknown,
   ) => {
     const email = firstEmail(emailRaw);
     const userId = userIdRaw ? String(userIdRaw) : email ? byEmail.get(email) ?? null : null;
@@ -147,12 +150,14 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
       phone: profile?.phone || "",
       country: profile?.country || "",
       kinds: new Set<string>(),
+      statuses: new Set<string>(),
       enrolledOn: "",
       approvedOn: "",
       paidOn: "",
       activatedOn: "",
     };
     if (kind && KINDS.includes(String(kind))) current.kinds.add(String(kind));
+    if (status) current.statuses.add(String(status));
     if (day) {
       if (source === "payment" && (!current.paidOn || day < current.paidOn)) current.paidOn = day;
       if (source === "enrollment" && (!current.activatedOn || day < current.activatedOn)) current.activatedOn = day;
@@ -167,7 +172,17 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
   };
 
   for (const row of enrollmentRows) {
-    add(row.user_id, row.student_email, row.student_name, row.journey_type, row.enrolled_at ?? row.created_at);
+    add(
+      row.user_id,
+      row.student_email,
+      row.student_name,
+      row.journey_type,
+      row.enrolled_at ?? row.created_at,
+      undefined,
+      undefined,
+      "enrollment",
+      row.status,
+    );
   }
   for (const row of paymentRows) {
     // الدفعات بتاريخ دفع بس (من غير تاريخ تسجيلها) علشان تاريخ التفعيل يبقى يوم الدفع الحقيقي.
@@ -252,6 +267,8 @@ export async function getLicenseRows(): Promise<{ rows: LicenseRow[]; missing: b
       name: student?.name || String(l.student_name ?? "").trim() || "—",
       email: student?.email || firstEmail(l.student_email),
       hasAccount: Boolean(l.user_id),
+      // موقوف: اشتراكه في CSD متوقف ومالوش اشتراك CSD تاني شغال.
+      suspended: Boolean(student?.statuses.has("suspended") && !student.statuses.has("active")),
       phone: student?.phone || "",
       country: student?.country || "",
       subscription: student ? kindLabel(student.kinds) : "—",
