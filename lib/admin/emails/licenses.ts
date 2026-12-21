@@ -37,8 +37,12 @@ type Student = {
   phone: string;
   country: string;
   kinds: Set<string>;
-  /** تاريخ تفعيل الكورس = أول تاريخ دفع، ولو مفيش دفعة: تاريخ تفعيل الاشتراك على المنصة. */
+  /**
+   * تاريخ تفعيل الكورس = يوم قبول الاشتراك على المنصة (إشعار «تم قبول اشتراكك» في محطة CSD).
+   * الطلاب القدام المستوردين من الإكسيل مالهمش قبول على المنصة → تاريخهم في الإكسيل.
+   */
   enrolledOn: string;
+  approvedOn: string;
   paidOn: string;
   activatedOn: string;
 };
@@ -144,6 +148,7 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
       country: profile?.country || "",
       kinds: new Set<string>(),
       enrolledOn: "",
+      approvedOn: "",
       paidOn: "",
       activatedOn: "",
     };
@@ -152,7 +157,7 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
       if (source === "payment" && (!current.paidOn || day < current.paidOn)) current.paidOn = day;
       if (source === "enrollment" && (!current.activatedOn || day < current.activatedOn)) current.activatedOn = day;
     }
-    current.enrolledOn = current.paidOn || current.activatedOn;
+
     if (!current.name) current.name = String(nameRaw ?? "").trim();
     if (!current.email) current.email = email;
     // الحساب أولًا، ولو ناقص نكمّل من جدول المدفوعات.
@@ -167,6 +172,33 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
   for (const row of paymentRows) {
     // الدفعات بتاريخ دفع بس (من غير تاريخ تسجيلها) علشان تاريخ التفعيل يبقى يوم الدفع الحقيقي.
     add(row.user_id, row.email, row.student_name, row.journey_kind, row.paid_at, row.phone, row.country, "payment");
+  }
+
+  // يوم قبول الاشتراك في CSD على المنصة.
+  const { data: approvals } = await db
+    .from("notifications")
+    .select("id,created_at")
+    .eq("title", "تم قبول اشتراكك")
+    .ilike("body", "%Civil Site Design%");
+  const approvalDay = new Map<string, string>();
+  for (const n of (approvals ?? []) as Array<Record<string, unknown>>) {
+    approvalDay.set(String(n.id), formatDay(String(n.created_at ?? "")));
+  }
+  const approvalIds = [...approvalDay.keys()];
+  for (let i = 0; i < approvalIds.length; i += 200) {
+    const { data } = await db
+      .from("notification_recipients")
+      .select("notification_id,user_id")
+      .in("notification_id", approvalIds.slice(i, i + 200));
+    for (const r of (data ?? []) as Array<Record<string, unknown>>) {
+      const student = students.get(String(r.user_id));
+      const day = approvalDay.get(String(r.notification_id)) ?? "";
+      if (student && day && (!student.approvedOn || day < student.approvedOn)) student.approvedOn = day;
+    }
+  }
+
+  for (const student of students.values()) {
+    student.enrolledOn = student.approvedOn || student.paidOn || student.activatedOn;
   }
 
   return students;

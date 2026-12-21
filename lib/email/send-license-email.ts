@@ -7,9 +7,11 @@ import { LICENSE_CC, OWNER_EMAIL, appUrl, escapeHtml, fromHeader } from "./sende
  * بيتبعت من licenses@ وفي النسخة: منى + Present Trade + فريق Civil Survey Applications.
  */
 
-export const CSD_TUTORIALS = {
-  civil3d: "https://youtube.com/playlist?list=PLPNXZcRmqDY6RM2LjcskFPMmnInweleUq&feature=shared",
-  bricscad: "https://youtube.com/playlist?list=PLPNXZcRmqDY7WZqf9MggsJ9NdFTtDCloY&feature=shared",
+export const CSD_LINKS = {
+  /** فيديو طريقة تفعيل البرنامج. */
+  activation: "https://youtu.be/47Hj0SRBewk",
+  /** شروحات البرنامج. */
+  tutorials: "https://youtube.com/playlist?list=PLPNXZcRmqDY6RM2LjcskFPMmnInweleUq&feature=shared",
 };
 
 type Input = {
@@ -77,9 +79,9 @@ export function buildLicenseEmailHtml({ studentName, activationKey, startsOn, ex
 
       <div style="background:#07152E;border-radius:14px;padding:22px 18px;text-align:center;margin:0 0 22px;">
         <p style="margin:0 0 6px;color:#ffffff;font-size:17px;font-weight:bold;">Ready to start with Civil Site Design?</p>
-        <p style="margin:0 0 16px;color:#cbd5e1;font-size:13px;line-height:1.7;">Whether you are using Civil 3D or BricsCAD, these tutorials will get you up and running in no time.</p>
-        <a href="${CSD_TUTORIALS.civil3d}" style="display:inline-block;margin:4px;background:#F7B548;color:#07152E;text-decoration:none;font-size:14px;font-weight:bold;padding:12px 18px;border-radius:10px;">CSD Tutorials on Civil 3D</a>
-        <a href="${CSD_TUTORIALS.bricscad}" style="display:inline-block;margin:4px;background:#ffffff;color:#07152E;text-decoration:none;font-size:14px;font-weight:bold;padding:12px 18px;border-radius:10px;">CSD Tutorials on BricsCAD</a>
+        <p style="margin:0 0 16px;color:#cbd5e1;font-size:13px;line-height:1.7;">Watch how to activate the software with your key, then get up and running with our tutorials.</p>
+        <a href="${CSD_LINKS.activation}" style="display:inline-block;margin:4px;background:#F7B548;color:#07152E;text-decoration:none;font-size:14px;font-weight:bold;padding:12px 18px;border-radius:10px;">▶ How to Activate the Software</a>
+        <a href="${CSD_LINKS.tutorials}" style="display:inline-block;margin:4px;background:#ffffff;color:#07152E;text-decoration:none;font-size:14px;font-weight:bold;padding:12px 18px;border-radius:10px;">Civil Site Design Tutorials</a>
       </div>
 
       <p style="margin:0 0 8px;color:#64748b;font-size:13px;line-height:1.7;">
