@@ -598,8 +598,6 @@ function PendingTable({
       headers={[
         "الطالب",
         "الكورس",
-        "المسار",
-        "كود الكورس",
         "نوع الاشتراك",
         "نوع الرحلة",
         "نوع الشهادة",
@@ -622,17 +620,24 @@ function PendingTable({
 
             <CourseCell row={row} />
 
-            <Cell>{row.pathTitle}</Cell>
-
-            <Cell>
-              <CodeBadge value={row.courseCode} />
-            </Cell>
-
             <Cell>
               <DeliveryCell row={row} />
             </Cell>
 
-            <Cell>{getJourneyLabel(row)}</Cell>
+            <Cell>
+              {isOneDayRow(row) ? (
+                <>
+                  <span className="block font-black text-sky-700">يوم واحد + مجاني</span>
+                  {row.actionTitle ? (
+                    <span className="mt-0.5 block text-[10px] font-bold leading-4 text-slate-500">
+                      {row.actionTitle.replace(/^يوم واحد \+ مجاني — /, "")}
+                    </span>
+                  ) : null}
+                </>
+              ) : (
+                row.journeyTitle?.trim() || getJourneyLabel(row)
+              )}
+            </Cell>
 
             <Cell>
               {getCertificateLabel(row)}
@@ -644,7 +649,7 @@ function PendingTable({
                   ⏸ الاشتراك موقوف
                 </span>
               ) : row.issueBlockedReason ? (
-                <span className="inline-flex rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-black text-amber-700">
+                <span className="inline-flex rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-black leading-4 text-amber-700">
                   أقل من {CERTIFICATE_ELIGIBLE_PERCENT}% من المحاضرات
                 </span>
               ) : isProgressEligible(row) ? (
@@ -672,7 +677,7 @@ function PendingTable({
                   Boolean(row.issueBlockedReason)
                 }
                 title={row.issueBlockedReason ?? undefined}
-                className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#07152E] px-4 text-xs font-black text-white transition hover:bg-[#F7B548] hover:text-[#07152E] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#07152E] disabled:hover:text-white"
+                className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-[#07152E] px-3 text-xs font-black text-white transition hover:bg-[#F7B548] hover:text-[#07152E] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#07152E] disabled:hover:text-white"
               >
                 {processingKey === key ? (
                   <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -683,7 +688,7 @@ function PendingTable({
                 إصدار
               </button>
               {row.issueBlockedReason ? (
-                <span className="mt-1 block max-w-[180px] text-[10px] font-bold leading-4 text-red-600">
+                <span className="mt-1 block max-w-[140px] text-[10px] font-bold leading-4 text-red-600">
                   {row.issueBlockedReason}
                 </span>
               ) : null}
@@ -711,8 +716,6 @@ function IssuedTable({
       headers={[
         "الطالب",
         "الكورس",
-        "المسار",
-        "كود الكورس",
         "نوع الاشتراك",
         "نوع الشهادة",
         "التقدم",
@@ -734,12 +737,6 @@ function IssuedTable({
             <StudentCell row={row} />
 
             <CourseCell row={row} />
-
-            <Cell>{row.pathTitle}</Cell>
-
-            <Cell>
-              <CodeBadge value={row.courseCode} />
-            </Cell>
 
             <Cell>
               <DeliveryCell row={row} />
@@ -824,11 +821,8 @@ function StudentCell({
   row: CertificatesDashboardRow;
 }) {
   return (
-    <td
-      className={`sticky z-10 px-4 py-4 ${rowTone(row)}`}
-      style={{ right: STICKY_STUDENT.right, minWidth: STICKY_STUDENT.width, width: STICKY_STUDENT.width }}
-    >
-      <div className="min-w-[190px] text-right">
+    <td className={`px-2 py-3 ${rowTone(row)}`}>
+      <div className="max-w-[200px] text-right">
         <Link
           href={`/admin/students/${row.studentId}`}
           className="font-black text-[#07152E] hover:text-[#C88712]"
@@ -836,7 +830,7 @@ function StudentCell({
           {row.studentName}
         </Link>
 
-        <p className="mt-1 text-[10px] font-bold text-slate-400">
+        <p className="mt-1 truncate text-[10px] font-bold text-slate-400" title={row.studentEmail || ""}>
           {row.studentEmail || "—"}
         </p>
         {row.enrollmentStatus === "suspended" ? (
@@ -849,17 +843,15 @@ function StudentCell({
   );
 }
 
-// الطالب والكورس ثابتين وانتي بتتحركي يمين وشمال (منى 17/12/2026).
-const STICKY_STUDENT = { right: 0, width: 230 };
-const STICKY_COURSE = { right: 230, width: 170 };
 
 function CourseCell({ row }: { row: CertificatesDashboardRow }) {
   return (
-    <td
-      className={`sticky z-10 px-4 py-4 text-sm font-black text-[#07152E] shadow-[-6px_0_8px_-6px_rgba(7,21,46,0.25)] ${rowTone(row)}`}
-      style={{ right: STICKY_COURSE.right, minWidth: STICKY_COURSE.width, width: STICKY_COURSE.width }}
-    >
-      <span className="block whitespace-normal leading-5">{row.courseTitle}</span>
+    <td className={`px-2 py-3 text-xs font-black text-[#07152E] ${rowTone(row)}`}>
+      <span className="block leading-5">{row.courseTitle}</span>
+      <span className="mt-1 flex flex-wrap items-center justify-center gap-1">
+        <CodeBadge value={row.courseCode} />
+        <span className="text-[10px] font-bold text-slate-400">{row.pathTitle}</span>
+      </span>
       {isOneDayRow(row) ? (
         <span className="mt-1 inline-block rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-black text-sky-700">
           يوم واحد + مجاني
@@ -880,7 +872,7 @@ function ActivityCell({ value }: { value: string | null }) {
           ? "text-amber-700"
           : "text-red-600";
   return (
-    <td className="whitespace-nowrap px-4 py-4 text-sm font-bold">
+    <td className="px-2 py-3 text-xs font-bold">
       <span className={tone}>{text}</span>
       {days != null ? (
         <span className="block text-[10px] font-bold text-slate-400">
@@ -899,18 +891,13 @@ function TableShell({
   children: ReactNode;
 }) {
   return (
+    // الجدول على قد الشاشة: الأعمدة بتلف الكلام بدل ما تخرج برة (منى 21/12/2026).
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1450px] text-center">
+      <table className="w-full min-w-[900px] text-center">
         <thead className="bg-slate-50">
           <tr>
-            {headers.map((header, i) => (
-              <th
-                key={header}
-                className={`whitespace-nowrap px-4 py-4 text-xs font-black text-slate-500 ${
-                  i < 2 ? "sticky z-20 bg-slate-50" : ""
-                } ${i === 1 ? "shadow-[-6px_0_8px_-6px_rgba(7,21,46,0.25)]" : ""}`}
-                style={i === 0 ? { right: STICKY_STUDENT.right } : i === 1 ? { right: STICKY_COURSE.right } : undefined}
-              >
+            {headers.map((header) => (
+              <th key={header} className="px-2 py-3 text-[11px] font-black leading-4 text-slate-500">
                 {header}
               </th>
             ))}
@@ -929,7 +916,7 @@ function Cell({
   children: ReactNode;
 }) {
   return (
-    <td className="whitespace-nowrap px-4 py-4 text-sm font-bold text-slate-600">
+    <td className="px-2 py-3 text-xs font-bold leading-5 text-slate-600">
       {children}
     </td>
   );
