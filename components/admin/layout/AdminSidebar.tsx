@@ -15,6 +15,7 @@ import {
   GraduationCap,
   House,
   LayoutDashboard,
+  Mail,
   Megaphone,
   Bot,
   MessageCircle,
@@ -146,6 +147,11 @@ const navigationGroups: NavigationGroup[] = [
         title: "الإعلانات",
         href: "/admin/content/announcements",
         icon: Megaphone,
+      },
+      {
+        title: "الإيميلات",
+        href: "/admin/emails",
+        icon: Mail,
       },
       {
         title: "السحب الشهري",

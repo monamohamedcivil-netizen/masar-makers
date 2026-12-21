@@ -1,10 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import AdminPageHeader from "@/components/admin/layout/AdminPageHeader";
 import AnnouncementsManager from "@/components/admin/announcements/AnnouncementsManager";
-import CustomEmailComposer from "@/components/admin/announcements/CustomEmailComposer";
 import { getAdminPlatformAnnouncements } from "@/lib/admin/platform-announcements";
-import { listRecentEmailCampaigns } from "@/lib/admin/custom-email";
 import { buildPageOptions } from "@/lib/links/destinations";
 import { createAdminClient } from "@/lib/supabase/server";
 import LandingPagesSection from "@/components/admin/content/LandingPagesSection";
@@ -14,7 +13,6 @@ export const dynamic = "force-dynamic";
 
 const TABS = [
   { key: "platform", label: "شريط المنصة" },
-  { key: "emails", label: "ايميلات" },
   { key: "promos", label: "إعلانات صفحة البداية" },
   { key: "landing", label: "صفحات هبوط الإعلانات" },
 ] as const;
@@ -29,12 +27,13 @@ export default async function AnnouncementsPage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const { tab: rawTab } = await searchParams;
+  // الإيميلات انتقلت لتبويب «الإيميلات» المستقل.
+  if (rawTab === "emails") redirect("/admin/emails?tab=announcements");
   const tab = TABS.some((item) => item.key === rawTab) ? (rawTab as (typeof TABS)[number]["key"]) : "platform";
   const db = createAdminClient();
 
-  const [announcements, campaigns, stationsResult, pathsResult, chatCoursesResult] = await Promise.all([
+  const [announcements, stationsResult, pathsResult, chatCoursesResult] = await Promise.all([
     getAdminPlatformAnnouncements(),
-    listRecentEmailCampaigns(),
     db.from("course_stations").select("slug,title,short_title,display_order").order("display_order"),
     db.from("career_paths").select("slug,title,title_ar,display_order").order("display_order"),
     db.from("whatsapp_courses").select("id,title,whatsapp_label,sort_order").eq("is_active", true).order("sort_order"),
@@ -54,7 +53,7 @@ export default async function AnnouncementsPage({
     <>
       <AdminPageHeader
         title="الإعلانات"
-        description="شريط المنصة، الإيميلات، إعلانات صفحة البداية، وصفحات هبوط الإعلانات."
+        description="شريط المنصة، إعلانات صفحة البداية، وصفحات هبوط الإعلانات. (الإيميلات في تبويب «الإيميلات».)"
       />
 
       <nav className="mb-5 flex flex-wrap gap-2" aria-label="تبويبات الإعلانات">
@@ -84,7 +83,6 @@ export default async function AnnouncementsPage({
         />
       ) : null}
 
-      {tab === "emails" ? <CustomEmailComposer recentCampaigns={campaigns} /> : null}
       {tab === "promos" ? <LandingPromosSection /> : null}
       {tab === "landing" ? <LandingPagesSection /> : null}
     </>

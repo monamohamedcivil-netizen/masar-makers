@@ -18,6 +18,15 @@ export type AnnouncementEmailInput = {
   subject?: string | null;
   /** false = بدون زر (للإيميل المخصص). الافتراضي: يظهر الزر. */
   showButton?: boolean;
+  /** شكل الإيميل: إعلان (الافتراضي) أو هدية/مكافأة (هيدر ذهبي). */
+  theme?: "news" | "reward";
+};
+
+/** خيارات إرسال إضافية من تبويب «الإيميلات»: عنوان المرسل، الرد، والمرفقات. */
+export type AnnouncementSendOptions = {
+  sender?: { name: string; email: string };
+  replyTo?: string;
+  attachments?: Array<{ name: string; content: string }>;
 };
 
 export type AnnouncementRecipient = {
@@ -79,7 +88,8 @@ export function buildAnnouncementEmailHtml(
   announcement: AnnouncementEmailInput,
   studentName?: string | null,
 ) {
-  const emoji = TYPE_EMOJI[announcement.type] ?? "📢";
+  const reward = announcement.theme === "reward";
+  const emoji = reward ? "🎁" : TYPE_EMOJI[announcement.type] ?? "📢";
   const url = escapeHtml(resolveAnnouncementUrl(announcement.href));
   const name = studentName?.trim();
 
@@ -129,7 +139,14 @@ export function buildAnnouncementEmailHtml(
     <div dir="rtl" lang="ar" style="margin:0;padding:0;background:#f4f6f9;font-family:Arial,Tahoma,sans-serif;">
       <div style="max-width:600px;margin:0 auto;padding:35px 20px;">
 
-        <div style="background:#07152E;border-radius:18px 18px 0 0;padding:28px;text-align:center;">
+        ${
+          reward
+            ? `<div style="background:#F7B548;background-image:linear-gradient(135deg,#FCD581 0%,#F7B548 45%,#E0951B 100%);border-radius:18px 18px 0 0;padding:28px;text-align:center;">
+          <img src="${getAppUrl()}/images/branding/masar-makers-email-logo.png" alt="Masar Makers" width="72" height="72" style="display:block;margin:0 auto 12px;width:72px;height:auto;border:0;" />
+          <p style="margin:0 0 4px;color:#07152E;font-size:13px;letter-spacing:2px;" dir="ltr">MASAR MAKERS REWARDS</p>
+          <h1 style="margin:0;color:#07152E;font-size:26px;">هدية من صناع المسار 🎁</h1>
+        </div>`
+            : `<div style="background:#07152E;border-radius:18px 18px 0 0;padding:28px;text-align:center;">
           <img src="${getAppUrl()}/images/branding/masar-makers-email-logo.png" alt="Masar Makers" width="84" height="84" style="display:block;margin:0 auto 12px;width:84px;height:auto;border:0;" />
           <h1 style="margin:0;color:#ffffff;font-size:28px;">
             Masar <span style="color:#F7B548;">Makers</span>
@@ -137,7 +154,8 @@ export function buildAnnouncementEmailHtml(
           <p style="margin:8px 0 0;color:#F7B548;font-size:14px;">
             لا تتعلم كورس فقط... ابنِ مسيرتك المهنية
           </p>
-        </div>
+        </div>`
+        }
 
         <div style="background:#ffffff;padding:38px 30px;text-align:center;border:1px solid #e6e9ee;border-top:none;">
           <div style="font-size:42px;margin-bottom:14px;">${emoji}</div>
@@ -203,6 +221,7 @@ async function sendOne(
   subject: string,
   recipient: AnnouncementRecipient,
   htmlContent: string,
+  options: AnnouncementSendOptions = {},
 ): Promise<{ ok: boolean; error?: string }> {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
@@ -214,7 +233,9 @@ async function sendOne(
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          sender: getSender(),
+          sender: options.sender ?? getSender(),
+          ...(options.replyTo ? { replyTo: { email: options.replyTo } } : {}),
+          ...(options.attachments?.length ? { attachment: options.attachments } : {}),
           to: [
             recipient.name?.trim()
               ? { email: recipient.email, name: recipient.name.trim() }
@@ -264,6 +285,7 @@ async function sendOne(
 export async function sendAnnouncementEmails(
   announcement: AnnouncementEmailInput,
   recipients: AnnouncementRecipient[],
+  options: AnnouncementSendOptions = {},
 ) {
   const apiKey = process.env.BREVO_API_KEY?.trim();
 
@@ -294,6 +316,7 @@ export async function sendAnnouncementEmails(
         subject,
         recipient,
         buildAnnouncementEmailHtml(announcement, recipient.name),
+        options,
       );
 
       if (result.ok) {

@@ -13,6 +13,13 @@ import {
   rankByActivity,
 } from "@/lib/admin/student-audience";
 import { toAudienceSegment } from "@/lib/admin/audience-segments";
+import { OWNER_EMAIL, SENDERS } from "@/lib/email/senders";
+
+const ATTACHMENT_BUCKET = "email-attachments";
+/** حد Brevo للرسالة الواحدة 10 ميجا (بعد base64 بيكبر الحجم الثلث تقريبًا). */
+const MAX_ATTACHMENTS_BYTES = 7 * 1024 * 1024;
+
+export type EmailAttachmentRef = { path: string; name: string; size: number };
 
 /*
  * إيميل مخصص يكتبه الأدمن ويرسله لكل الطلاب أو لطلاب محددين (أو لنفسه كتجربة).
@@ -63,12 +70,24 @@ export async function listEmailPickerStudents(): Promise<
     }));
 }
 
-export async function listRecentEmailCampaigns(): Promise<
-  EmailCampaignRow[]
-> {
+export async function listRecentEmailCampaigns(
+  kind?: "announcement" | "reward",
+): Promise<EmailCampaignRow[]> {
   await requireAdmin();
 
   const admin = createAdminClient();
+
+  if (kind) {
+    const byKind = await admin
+      .from("admin_email_campaigns")
+      .select(
+        "id,subject,body,button_text,button_url,audience,channels,recipient_count,sent_count,failed_count,created_at",
+      )
+      .eq("kind", kind)
+      .order("created_at", { ascending: false })
+      .limit(30);
+    if (!byKind.error) return (byKind.data ?? []) as EmailCampaignRow[];
+  }
 
   const full = await admin
     .from("admin_email_campaigns")
@@ -140,6 +159,10 @@ export async function sendCustomEmail(input: {
   buttonUrl?: string;
   /** قنوات الإرسال: إيميل و/أو إشعار داخل المنصة (الافتراضي: إيميل فقط). */
   channels?: { email: boolean; notify: boolean };
+  /** نوع الإيميل في تبويب «الإيميلات»: إعلان (news@) أو هدية/مكافأة (rewards@ بتصميم ذهبي). */
+  kind?: "announcement" | "reward";
+  /** مرفقات اترفعت قبلها بـ uploadEmailAttachment. */
+  attachments?: EmailAttachmentRef[];
 }): Promise<CustomEmailResult> {
   try {
     const { user: adminUser } = await requireAdmin();
@@ -315,6 +338,7 @@ export async function sendCustomEmail(input: {
         }
 
         if (recipients.length > 0) {
+          const kind = input.kind === "reward" ? "reward" : "announcement";
           const result = await sendAnnouncementEmails(
             {
               type: "news",
@@ -324,8 +348,14 @@ export async function sendCustomEmail(input: {
               showButton: Boolean(buttonUrl),
               buttonText: buttonText || "فتح الرابط",
               href: buttonUrl || null,
+              theme: kind === "reward" ? "reward" : "news",
             },
             recipients.map((r) => ({ email: r.email, name: r.name })),
+            {
+              sender: kind === "reward" ? SENDERS.rewards : SENDERS.news,
+              replyTo: OWNER_EMAIL,
+              attachments: await loadAttachments(admin, input.attachments),
+            },
           );
 
           emailSent = result.sent;
@@ -362,6 +392,8 @@ export async function sendCustomEmail(input: {
       const logRow = {
         subject,
         body,
+        kind: input.kind === "reward" ? "reward" : "announcement",
+        attachments: input.attachments?.length ? input.attachments : null,
         audience: input.audience,
         recipient_count: wantEmail ? emailRecipientCount : notifiedCount,
         sent_count: wantEmail ? emailSent : notifiedCount,
@@ -374,10 +406,14 @@ export async function sendCustomEmail(input: {
         button_url: buttonUrl || null,
       };
 
+      const { kind: _kind, attachments: _attachments, ...baseRow } = logRow;
+      void _kind;
+      void _attachments;
       const attempts = [
         { ...logRow, ...buttonFields, channels: channelsValue },
-        { ...logRow, ...buttonFields },
-        logRow,
+        { ...baseRow, ...buttonFields, channels: channelsValue },
+        { ...baseRow, ...buttonFields },
+        baseRow,
       ];
 
       let logError: { message: string } | null = null;
@@ -412,6 +448,51 @@ export async function sendCustomEmail(input: {
           : error instanceof Error
             ? error.message
             : "تعذر إرسال الرسالة.",
+    };
+  }
+}
+
+async function loadAttachments(
+  admin: ReturnType<typeof createAdminClient>,
+  refs: EmailAttachmentRef[] | undefined,
+) {
+  const list = (refs ?? []).filter((r) => r?.path?.startsWith("broadcast/")).slice(0, 5);
+  const out: Array<{ name: string; content: string }> = [];
+  let total = 0;
+  for (const ref of list) {
+    const { data, error } = await admin.storage.from(ATTACHMENT_BUCKET).download(ref.path);
+    if (error || !data) throw new Error(`تعذر قراءة المرفق ${ref.name}.`);
+    const buffer = Buffer.from(await data.arrayBuffer());
+    total += buffer.length;
+    if (total > MAX_ATTACHMENTS_BYTES) throw new Error("حجم المرفقات أكبر من 7 ميجا.");
+    out.push({ name: ref.name, content: buffer.toString("base64") });
+  }
+  return out;
+}
+
+/** رفع مرفق لإيميل هدايا/إعلانات (PDF أو صورة أو أي ملف) — بيرجع المسار علشان يتبعت مع الإيميل. */
+export async function uploadEmailAttachment(
+  formData: FormData,
+): Promise<{ success: boolean; message: string; attachment?: EmailAttachmentRef }> {
+  try {
+    await requireAdmin();
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) throw new Error("اختاري ملف.");
+    if (file.size > MAX_ATTACHMENTS_BYTES) throw new Error("الملف أكبر من 7 ميجا.");
+    const safeName = file.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 120) || "attachment";
+    const ext = safeName.includes(".") ? safeName.split(".").pop() : "bin";
+    const path = `broadcast/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error } = await createAdminClient()
+      .storage.from(ATTACHMENT_BUCKET)
+      .upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false });
+    if (error) {
+      throw new Error(/Bucket not found/i.test(error.message) ? "شغّلي ملف 20261221_emails_center.sql في Supabase أولًا." : error.message);
+    }
+    return { success: true, message: "اترفع.", attachment: { path, name: safeName, size: file.size } };
+  } catch (error) {
+    return {
+      success: false,
+      message: error instanceof Error ? (error.message === "FORBIDDEN" ? "ليس لديك صلاحية." : error.message) : "تعذر رفع الملف.",
     };
   }
 }
