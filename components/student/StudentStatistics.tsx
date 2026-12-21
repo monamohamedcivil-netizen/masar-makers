@@ -160,13 +160,14 @@ export default function StudentStatistics({
       ) : null}
 
       {honorTier ? (
+        // أصغر من بادج المستوى بحوالي 18% علشان صورة البادج نفسها مليانة أكتر (منى 21/12/2026).
         <div
           className="
             relative
-            h-[64px] w-[64px]
-            sm:h-[85px] sm:w-[85px]
-            lg:h-[105px] lg:w-[105px]
-            xl:h-[115px] xl:w-[115px]
+            h-[52px] w-[52px]
+            sm:h-[70px] sm:w-[70px]
+            lg:h-[86px] lg:w-[86px]
+            xl:h-[94px] xl:w-[94px]
           "
           title={
             honorTier === "gold"
