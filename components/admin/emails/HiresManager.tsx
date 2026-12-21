@@ -43,14 +43,36 @@ const KIND_TEXT = {
   },
 } as const;
 
+/** لو الموقع اتحدّث والصفحة مفتوحة من قبلها، أوامر الحفظ القديمة بترفض. */
+const STALE_PAGE = "ما اتحفظش — غالبًا الموقع اتحدّث والصفحة مفتوحة من قبلها. اعملي تحديث للصفحة (Refresh) وجربي تاني.";
+
 type PlatformUser = Awaited<ReturnType<typeof searchPlatformUsers>>[number];
 
 /* اختيار حد مسجل على المنصة: بيملا البيانات في الفورم، وكل خانة تفضل قابلة للتعديل. */
-function PlatformUserPicker({ onPick }: { onPick: (user: PlatformUser) => void }) {
+function PlatformUserPicker({
+  onPick,
+  instructors = false,
+}: {
+  onPick: (user: PlatformUser) => void;
+  /** ملحق العقود: قايمة المدربين بتظهر على طول من غير بحث. */
+  instructors?: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlatformUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [picked, setPicked] = useState<string>("");
+  const [instructorList, setInstructorList] = useState<PlatformUser[]>([]);
+
+  useEffect(() => {
+    if (!instructors) return;
+    let cancelled = false;
+    void searchPlatformUsers("", { instructors: true }).then((list) => {
+      if (!cancelled) setInstructorList(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [instructors]);
 
   useEffect(() => {
     const term = query.trim();
@@ -77,7 +99,9 @@ function PlatformUserPicker({ onPick }: { onPick: (user: PlatformUser) => void }
     <div className="rounded-xl border border-[#F7B548]/50 bg-[#FFFBF2] p-3">
       <p className="mb-2 flex items-center gap-1.5 text-[11px] font-black text-[#07152E]">
         <UserRoundCheck size={14} className="text-[#C88712]" />
-        اختاري حد مسجل على المنصة (اختياري) — بياناته هتتملا لوحدها وتقدري تعدّليها
+        {instructors
+          ? "اختاري المدرب من القايمة، أو ابحثي عن أي حد مسجل — بياناته هتتملا لوحدها وتقدري تعدّليها"
+          : "اختاري حد مسجل على المنصة (اختياري) — بياناته هتتملا لوحدها وتقدري تعدّليها"}
       </p>
       <label className="relative block">
         <Search size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -89,6 +113,35 @@ function PlatformUserPicker({ onPick }: { onPick: (user: PlatformUser) => void }
         />
       </label>
       {picked ? <p className="mt-2 text-[10px] font-bold text-emerald-700">اتملت بيانات: {picked}</p> : null}
+      {instructors && query.trim().length < 2 && !picked ? (
+        <div className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+          <p className="border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[10px] font-black text-slate-500">
+            المدربين المسجلين على المنصة ({instructorList.length})
+          </p>
+          {instructorList.length === 0 ? (
+            <p className="px-3 py-2 text-[11px] font-bold text-slate-400">مفيش مدربين متسجلين بدور «مدرب».</p>
+          ) : null}
+          {instructorList.map((user) => (
+            <button
+              key={user.id}
+              type="button"
+              onClick={() => {
+                onPick(user);
+                setPicked(user.fullNameAr || user.email);
+              }}
+              className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 text-right last:border-b-0 hover:bg-[#FFF4DF]"
+            >
+              <span>
+                <span className="block text-[12px] font-black text-[#07152E]">{user.fullNameAr || "—"}</span>
+                <span className="block text-[10px] font-semibold text-slate-400" dir="ltr">
+                  {user.email}
+                </span>
+              </span>
+              <span className="shrink-0 text-[10px] font-bold text-slate-500">{user.country}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
       {query.trim().length >= 2 ? (
         <div className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white">
           {loading ? <p className="px-3 py-2 text-[11px] font-bold text-slate-400">جاري البحث...</p> : null}
@@ -198,12 +251,17 @@ export default function HiresManager({ rows, missing, kind = "hire" }: Props) {
     setBusy("form");
     setFeedback(null);
     startTransition(async () => {
-      const result = await saveHire(data);
-      setBusy(null);
-      setFeedback({ ok: result.success, text: result.message });
-      if (result.success) {
-        setEditing(null);
-        router.refresh();
+      try {
+        const result = await saveHire(data);
+        setFeedback({ ok: result.success, text: result.message });
+        if (result.success) {
+          setEditing(null);
+          router.refresh();
+        }
+      } catch {
+        setFeedback({ ok: false, text: STALE_PAGE });
+      } finally {
+        setBusy(null);
       }
     });
   }
@@ -219,10 +277,15 @@ export default function HiresManager({ rows, missing, kind = "hire" }: Props) {
     setBusy(row.id);
     setFeedback(null);
     startTransition(async () => {
-      const result = await sendHire(row.id, { test });
-      setBusy(null);
-      setFeedback({ ok: result.success, text: result.message });
-      router.refresh();
+      try {
+        const result = await sendHire(row.id, { test });
+        setFeedback({ ok: result.success, text: result.message });
+        router.refresh();
+      } catch {
+        setFeedback({ ok: false, text: STALE_PAGE });
+      } finally {
+        setBusy(null);
+      }
     });
   }
 
@@ -292,7 +355,7 @@ export default function HiresManager({ rows, missing, kind = "hire" }: Props) {
           {current ? <input type="hidden" name="id" value={current.id} /> : null}
           <input type="hidden" name="kind" value={kind} />
 
-          <PlatformUserPicker onPick={fillFromUser} />
+          <PlatformUserPicker onPick={fillFromUser} instructors={kind === "annex"} />
 
           <div className="grid gap-3 md:grid-cols-2">
             {fields.map((field) => (
@@ -328,6 +391,12 @@ export default function HiresManager({ rows, missing, kind = "hire" }: Props) {
             ) : null}
             <input name="contract" type="file" accept="application/pdf,.pdf" className="text-[11px]" />
           </label>
+
+          {feedback && !feedback.ok ? (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[12px] font-bold text-red-700">
+              {feedback.text}
+            </p>
+          ) : null}
 
           <div className="flex gap-2">
             <button

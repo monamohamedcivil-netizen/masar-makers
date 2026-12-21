@@ -15,6 +15,8 @@ import {
 
 type Props = { rows: LicenseRow[]; missing: boolean };
 
+const STALE_PAGE = "ما اتحفظش — غالبًا الموقع اتحدّث والصفحة مفتوحة من قبلها. اعملي تحديث للصفحة (Refresh) وجربي تاني.";
+
 const STATUS_STYLE: Record<LicenseStatus, string> = {
   active: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   expired: "bg-red-50 text-red-700 ring-red-200",
@@ -58,10 +60,15 @@ export default function LicensesTable({ rows, missing }: Props) {
   function save(id: string, patch: Parameters<typeof updateLicense>[1]) {
     setBusyId(id);
     startTransition(async () => {
-      const result = await updateLicense(id, patch);
-      setBusyId(null);
-      if (!result.success) setFeedback({ ok: false, text: result.message });
-      router.refresh();
+      try {
+        const result = await updateLicense(id, patch);
+        if (!result.success) setFeedback({ ok: false, text: result.message });
+        router.refresh();
+      } catch {
+        setFeedback({ ok: false, text: STALE_PAGE });
+      } finally {
+        setBusyId(null);
+      }
     });
   }
 
@@ -84,10 +91,15 @@ export default function LicensesTable({ rows, missing }: Props) {
     setBusyId(row.id);
     setFeedback(null);
     startTransition(async () => {
-      const result = await sendLicense(row.id, { test });
-      setBusyId(null);
-      setFeedback({ ok: result.success, text: result.message });
-      router.refresh();
+      try {
+        const result = await sendLicense(row.id, { test });
+        setFeedback({ ok: result.success, text: result.message });
+        router.refresh();
+      } catch {
+        setFeedback({ ok: false, text: STALE_PAGE });
+      } finally {
+        setBusyId(null);
+      }
     });
   }
 
