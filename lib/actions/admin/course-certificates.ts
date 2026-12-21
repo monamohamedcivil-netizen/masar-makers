@@ -100,6 +100,9 @@ type EnrollmentRow = {
   total_lessons: number | string | null;
   created_at: string | null;
   status?: string | null;
+  real_split_progress?: Record<string, unknown> | null;
+  imported_split_progress?: Record<string, unknown> | null;
+  imported_progress_percent?: number | string | null;
 };
 
 type StudentProfileRow = {
@@ -321,6 +324,39 @@ function getStudentEmail(row: EnrollmentRow): string {
 }
 
 /**
+ * نسبة إنجاز جزء واحد (أساسيات أو متقدم) من اشتراك متكامل.
+ * progress_percent في المتكامل = متوسط الجزئين، فكان بيظهر نفس الرقم في الشهادتين
+ * (منى 21/12/2026). هنا نحسب كل جزء لوحده بنفس قاعدة refresh_enrollment_progress:
+ * الأعلى بين التقدم الحقيقي للجزء والنسبة المستوردة له.
+ */
+function partProgressPercent(
+  row: EnrollmentRow,
+  certificateType: CertificateType,
+): number {
+  const keys =
+    certificateType === "advanced"
+      ? ["advanced"]
+      : ["fundamentals", "fundamental"];
+  const pick = (source: Record<string, unknown> | null | undefined) => {
+    for (const key of keys) {
+      const value = source?.[key];
+      if (value !== undefined && value !== null && value !== "") {
+        return toSafeNumber(value as number | string);
+      }
+    }
+    return null;
+  };
+  const real = pick(row.real_split_progress) ?? 0;
+  const imported =
+    pick(row.imported_split_progress) ??
+    (row.imported_progress_percent !== null &&
+    row.imported_progress_percent !== undefined
+      ? toSafeNumber(row.imported_progress_percent)
+      : 0);
+  return Math.max(0, Math.min(100, Math.round(Math.max(real, imported))));
+}
+
+/**
  * يحول سجل الاشتراك إلى الشكل المطلوب في واجهة الشهادات.
  */
 function mapEnrollmentToCertificateStudents(
@@ -359,7 +395,10 @@ function mapEnrollmentToCertificateStudents(
     certificateReadyAt: row.certificate_ready_at,
     certificateId: null,
 
-    progressPercent: toSafeNumber(row.progress_percent),
+    progressPercent:
+      certificateTypes.length > 1
+        ? partProgressPercent(row, certificateType)
+        : toSafeNumber(row.progress_percent),
     completedLessons: toSafeNumber(row.completed_lessons),
     totalLessons: toSafeNumber(row.total_lessons),
     enrolledAt: row.created_at,
@@ -492,7 +531,10 @@ const courseLevel: "single" | "split" =
         completed_lessons,
         total_lessons,
         created_at,
-        status
+        status,
+        real_split_progress,
+        imported_split_progress,
+        imported_progress_percent
       `)
       .eq("course_id", normalizedCourseId)
       // المفعّل بس، والموقوف بيظهر بالأحمر وزرار الإصدار مقفول (منى 21/12/2026).
