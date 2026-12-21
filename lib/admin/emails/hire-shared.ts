@@ -6,8 +6,11 @@ export const HIRE_STATUS_LABEL: Record<HireStatus, string> = {
   signed: "اتوقّع",
 };
 
+export type HireKind = "hire" | "annex";
+
 export type HireRow = {
   id: string;
+  kind: HireKind;
   fullNameAr: string;
   fullNameEn: string;
   email: string;

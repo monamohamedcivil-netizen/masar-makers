@@ -18,6 +18,7 @@ export const dynamic = "force-dynamic";
 const TABS = [
   { key: "licenses", label: "رخص CSD", from: "licenses@masarmakers.com" },
   { key: "careers", label: "التوظيف", from: "careers@masarmakers.com" },
+  { key: "annexes", label: "ملحق عقود الكورسات", from: "careers@masarmakers.com" },
   { key: "rewards", label: "الهدايا والمكافآت", from: "rewards@masarmakers.com" },
   { key: "announcements", label: "الإعلانات", from: "news@masarmakers.com" },
 ] as const;
@@ -55,7 +56,8 @@ export default async function EmailsPage({ searchParams }: { searchParams: Promi
       </nav>
 
       {tab === "licenses" ? <LicensesTab /> : null}
-      {tab === "careers" ? <CareersTab /> : null}
+      {tab === "careers" ? <CareersTab kind="hire" /> : null}
+      {tab === "annexes" ? <CareersTab kind="annex" /> : null}
       {tab === "rewards" ? <BroadcastTab kind="reward" /> : null}
       {tab === "announcements" ? <BroadcastTab kind="announcement" /> : null}
     </>
@@ -67,9 +69,9 @@ async function LicensesTab() {
   return <LicensesTable rows={rows} missing={missing} />;
 }
 
-async function CareersTab() {
-  const { rows, missing } = await getHires();
-  return <HiresManager rows={rows} missing={missing} />;
+async function CareersTab({ kind }: { kind: "hire" | "annex" }) {
+  const { rows, missing } = await getHires(kind);
+  return <HiresManager key={kind} rows={rows} missing={missing} kind={kind} />;
 }
 
 async function BroadcastTab({ kind }: { kind: "reward" | "announcement" }) {

@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/auth/require-admin";
 import { sendHireEmail } from "@/lib/email/send-hire-email";
 import { EMAIL_PATTERN, firstEmail } from "@/lib/email/senders";
 import { createAdminClient } from "@/lib/supabase/server";
-import type { HireRow } from "@/lib/admin/emails/hire-shared";
+import type { HireKind, HireRow } from "@/lib/admin/emails/hire-shared";
 
 /*
  * تاب «التوظيف»: بيانات الموظف/المدرب الجديد + عقد PDF (مساحة خاصة email-attachments)
@@ -23,6 +23,7 @@ type Result = { success: boolean; message: string; id?: string };
 function fail(error: unknown): Result {
   const message = error instanceof Error ? error.message : "حدث خطأ غير متوقع";
   if (message === "FORBIDDEN" || message === "UNAUTHENTICATED") return { success: false, message: "ليس لديك صلاحية." };
+  if (/column .*kind/i.test(message)) return { success: false, message: "شغّلي ملف 20261221_contract_annexes.sql في Supabase أولًا." };
   return { success: false, message: /staff_hires|Bucket not found/i.test(message) ? MISSING : message };
 }
 
@@ -31,6 +32,7 @@ const clean = (value: FormDataEntryValue | null, max = 200) => String(value ?? "
 function toRow(r: Record<string, unknown>): HireRow {
   return {
     id: String(r.id),
+    kind: r.kind === "annex" ? "annex" : "hire",
     fullNameAr: String(r.full_name_ar ?? ""),
     fullNameEn: String(r.full_name_en ?? ""),
     email: String(r.email ?? ""),
@@ -49,11 +51,12 @@ function toRow(r: Record<string, unknown>): HireRow {
   };
 }
 
-export async function getHires(): Promise<{ rows: HireRow[]; missing: boolean }> {
+export async function getHires(kind: HireKind = "hire"): Promise<{ rows: HireRow[]; missing: boolean }> {
   await requireAdmin();
   const { data, error } = await createAdminClient().from("staff_hires").select("*").order("created_at", { ascending: false });
   if (error) return { rows: [], missing: true };
-  return { rows: ((data ?? []) as Array<Record<string, unknown>>).map(toRow), missing: false };
+  const rows = ((data ?? []) as Array<Record<string, unknown>>).map(toRow).filter((r) => r.kind === kind);
+  return { rows, missing: false };
 }
 
 /** حفظ (إضافة أو تعديل) + رفع العقد لو اتختار ملف. */
@@ -66,7 +69,9 @@ export async function saveHire(formData: FormData): Promise<Result> {
     const jobTitle = clean(formData.get("jobTitle"));
     if (!fullNameAr) throw new Error("اكتبي الاسم.");
     if (!EMAIL_PATTERN.test(email)) throw new Error("اكتبي إيميل صحيح.");
-    if (!jobTitle) throw new Error("اكتبي المسمى الوظيفي.");
+    if (!jobTitle) {
+      throw new Error(clean(formData.get("kind"), 10) === "annex" ? "اكتبي اسم الكورس." : "اكتبي المسمى الوظيفي.");
+    }
 
     const contractStart = clean(formData.get("contractStart"), 10);
     const contractEnd = clean(formData.get("contractEnd"), 10);
@@ -90,6 +95,8 @@ export async function saveHire(formData: FormData): Promise<Result> {
       updated_at: new Date().toISOString(),
       ...(["draft", "sent", "signed"].includes(status) ? { status } : {}),
     };
+    // نوع الصف بيتحدد عند الإضافة بس (توظيف أو ملحق عقد كورس).
+    if (!id) row.kind = clean(formData.get("kind"), 10) === "annex" ? "annex" : "hire";
 
     const db = createAdminClient();
     const file = formData.get("contract");
@@ -158,6 +165,7 @@ export async function sendHire(id: string, options: { test?: boolean } = {}): Pr
     if (options.test && !EMAIL_PATTERN.test(testTo)) throw new Error("تعذر معرفة إيميلك.");
 
     const result = await sendHireEmail({
+      kind: hire.kind,
       nameAr: hire.fullNameAr,
       nameEn: hire.fullNameEn || null,
       email: hire.email,
