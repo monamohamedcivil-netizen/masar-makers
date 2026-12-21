@@ -31,7 +31,7 @@ const labels = {
     close: "إغلاق",
     markAll: "تحديد الكل كمقروء",
     actionError: "تعذر تنفيذ الإجراء",
-    empty: "لا توجد إشعارات جديدة",
+    empty: "لا توجد إشعارات",
     loadError: "تعذر تحميل الإشعارات حاليًا.",
     updateError: "تعذر تحديث الإشعارات.",
   },
@@ -41,7 +41,7 @@ const labels = {
     close: "Close",
     markAll: "Mark all as read",
     actionError: "Unable to complete the action",
-    empty: "No new notifications",
+    empty: "No notifications",
     loadError: "Unable to load notifications right now.",
     updateError: "Unable to update notifications.",
   },
@@ -54,6 +54,7 @@ type DisplayNotification = {
   type: string;
   actionUrl: string | null;
   createdAt: string;
+  isRead: boolean;
 };
 
 type NotificationRpcRow = {
@@ -81,7 +82,11 @@ export default function NotificationCenter() {
   const [notifications, setNotifications] =
     useState<DisplayNotification[]>([]);
   const [open, setOpen] = useState(false);
-  /* الإشعارات اللي اتعلّمت مقروءة لما القائمة اتفتحت (بتفضل ظاهرة لحد ما القائمة تتقفل). */
+  /*
+   * الإشعارات اللي كانت جديدة لما القائمة اتفتحت: بتتعلّم مقروءة فورًا،
+   * وبتفضل مميزة كـ«جديدة» لحد ما القائمة تتقفل. كل الإشعارات (المقروءة كمان)
+   * بتفضل ظاهرة في القائمة علشان الطالب يرجع لأي إشعار قديم (منى 21/12/2026).
+   */
   const [seenIds, setSeenIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionPending, setActionPending] =
@@ -180,7 +185,7 @@ export default function NotificationCenter() {
         } = await supabase.rpc(
           "get_my_notifications",
           {
-            p_limit: 20,
+            p_limit: 50,
           },
         );
 
@@ -191,10 +196,6 @@ export default function NotificationCenter() {
         const formatted = (
           (data ?? []) as NotificationRpcRow[]
         )
-          .filter(
-            (row) =>
-              row.is_read === false,
-          )
           .map((row) => ({
             notificationId:
               row.notification_id,
@@ -205,6 +206,7 @@ export default function NotificationCenter() {
               row.action_url,
             createdAt:
               row.notification_created_at,
+            isRead: row.is_read === true,
           }));
 
         setNotifications(formatted);
@@ -439,10 +441,10 @@ export default function NotificationCenter() {
 
     setNotifications(
       (current) =>
-        current.filter(
-          (item) =>
-            item.notificationId !==
-            notificationId,
+        current.map((item) =>
+          item.notificationId === notificationId
+            ? { ...item, isRead: true }
+            : item,
         ),
     );
 
@@ -459,10 +461,8 @@ export default function NotificationCenter() {
     setActionPending(true);
     setError("");
 
-    // لو اتعلّمت مقروءة بالفعل لما القائمة اتفتحت، نفتحها على طول.
-    const marked = seenIds.includes(
-      notification.notificationId,
-    )
+    // لو مقروءة بالفعل نفتحها على طول.
+    const marked = notification.isRead
       ? true
       : await markAsRead(
           notification.notificationId,
@@ -499,7 +499,7 @@ export default function NotificationCenter() {
   const markAllAsRead =
     async () => {
       if (
-        notifications.length === 0 ||
+        unseenCount === 0 ||
         actionPending
       ) {
         return;
@@ -545,20 +545,26 @@ export default function NotificationCenter() {
         return;
       }
 
-      setNotifications([]);
+      setNotifications((current) =>
+        current.map((item) => ({ ...item, isRead: true })),
+      );
       setActionPending(false);
     };
 
-  // فتح القائمة = الطالب شاف الإشعارات: تتحول لمقروءة تلقائيًا،
-  // وتفضل ظاهرة قدامه لحد ما يقفل القائمة.
+  // فتح القائمة = الطالب شاف الإشعارات: تتحول لمقروءة تلقائيًا وتفضل في القائمة.
   useEffect(() => {
     if (!open || loading) return;
     const fresh = notifications
-      .map((item) => item.notificationId)
-      .filter((id) => !seenIds.includes(id));
+      .filter((item) => !item.isRead)
+      .map((item) => item.notificationId);
     if (fresh.length === 0) return;
 
     setSeenIds((current) => [...current, ...fresh]);
+    setNotifications((current) =>
+      current.map((item) =>
+        fresh.includes(item.notificationId) ? { ...item, isRead: true } : item,
+      ),
+    );
 
     const supabase = createClient();
     void Promise.all(
@@ -576,18 +582,15 @@ export default function NotificationCenter() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, loading, notifications]);
 
-  // لما القائمة تتقفل نشيل اللي اتقرأ منها.
+  // لما القائمة تتقفل: الإشعارات تفضل موجودة بس بشكل «مقروء».
   useEffect(() => {
     if (open || seenIds.length === 0) return;
-    setNotifications((current) =>
-      current.filter((item) => !seenIds.includes(item.notificationId)),
-    );
     setSeenIds([]);
   }, [open, seenIds]);
 
-  /* العداد على الجرس: الإشعارات اللي لسه ما اتشافتش. */
+  /* العداد على الجرس: الإشعارات اللي لسه ما اتقرأتش. */
   const unseenCount = notifications.filter(
-    (item) => !seenIds.includes(item.notificationId),
+    (item) => !item.isRead,
   ).length;
 
   const notificationPopup = (
@@ -733,6 +736,10 @@ export default function NotificationCenter() {
                     item={
                       item
                     }
+                    highlight={
+                      !item.isRead ||
+                      seenIds.includes(item.notificationId)
+                    }
                     locale={
                       locale
                     }
@@ -821,37 +828,50 @@ export default function NotificationCenter() {
 function NotificationItem({
   item,
   locale,
+  highlight,
 }: {
   item: DisplayNotification;
   locale: Locale;
+  /* جديد (أو لسه متشاف دلوقتي): خلفية ذهبي ونقطة. المقروء القديم: أبيض هادي. */
+  highlight: boolean;
 }) {
   const isArabic =
     locale === "ar";
 
   return (
     <div
-      className={`relative flex gap-3 rounded-[16px] border border-[#F7B548]/45 bg-[#FFF9EC] px-3 py-3 shadow-[0_6px_18px_rgba(247,181,72,0.08)] transition duration-200 ${
+      className={`relative flex gap-3 rounded-[16px] border px-3 py-3 transition duration-200 ${
+        highlight
+          ? "border-[#F7B548]/45 bg-[#FFF9EC] shadow-[0_6px_18px_rgba(247,181,72,0.08)]"
+          : "border-[#E7EBF0] bg-white hover:bg-slate-50"
+      } ${
         isArabic
           ? "text-right"
           : "text-left"
       }`}
     >
-      <span
-        className={`absolute top-2 h-2 w-2 rounded-full bg-[#F7B548] ${
-          isArabic
-            ? "right-2"
-            : "left-2"
-        }`}
-      />
+      {highlight ? (
+        <span
+          className={`absolute top-2 h-2 w-2 rounded-full bg-[#F7B548] ${
+            isArabic
+              ? "right-2"
+              : "left-2"
+          }`}
+        />
+      ) : null}
 
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F7B548] text-[#07152E]">
+      <div
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+          highlight ? "bg-[#F7B548] text-[#07152E]" : "bg-slate-100 text-slate-500"
+        }`}
+      >
         <NotificationIcon
           type={item.type}
         />
       </div>
 
       <div className="min-w-0 flex-1">
-        <h3 className="line-clamp-1 text-[12px] font-black text-[#07152E]">
+        <h3 className={`line-clamp-1 text-[12px] font-black ${highlight ? "text-[#07152E]" : "text-slate-600"}`}>
           {item.title}
         </h3>
 
@@ -859,7 +879,7 @@ function NotificationItem({
           {item.body}
         </p>
 
-        <p className="mt-1.5 text-[9px] font-bold text-[#B87808]">
+        <p className={`mt-1.5 text-[9px] font-bold ${highlight ? "text-[#B87808]" : "text-slate-400"}`}>
           {formatNotificationDate(
             item.createdAt,
             locale,

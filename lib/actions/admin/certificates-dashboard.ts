@@ -444,25 +444,14 @@ Promise<GetCertificatesDashboardResult> {
           })(),
         };
       })
+      // الأحدث فوق والأقدم تحت (منى 21/12/2026):
+      // الشهادات المصدرة بتاريخ الإصدار، والباقي بتاريخ الاشتراك.
       .sort((first, second) => {
-        const pathCompare = first.pathTitle.localeCompare(
-          second.pathTitle,
-          "ar",
-        );
-
-        if (pathCompare !== 0) return pathCompare;
-
-        const courseCompare = first.courseTitle.localeCompare(
-          second.courseTitle,
-          "ar",
-        );
-
-        if (courseCompare !== 0) return courseCompare;
-
-        return first.studentName.localeCompare(
-          second.studentName,
-          "ar",
-        );
+        const time = (row: typeof first) =>
+          Date.parse(row.certificateIssuedAt ?? row.enrolledAt ?? "") || 0;
+        const diff = time(second) - time(first);
+        if (diff !== 0) return diff;
+        return first.studentName.localeCompare(second.studentName, "ar");
       });
 
     /*
