@@ -34,6 +34,8 @@ type Student = {
   userId: string | null;
   email: string;
   name: string;
+  phone: string;
+  country: string;
   kinds: Set<string>;
   enrolledOn: string;
 };
@@ -71,7 +73,7 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
       : Promise.resolve({ data: [] }),
     db
       .from("finance_payments")
-      .select("user_id,email,student_name,journey_kind,paid_at,created_at")
+      .select("user_id,email,student_name,journey_kind,paid_at,created_at,phone,country")
       .ilike("course_code", PROGRAM),
   ]);
 
@@ -87,27 +89,41 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
     if (!row.user_id && email) looseEmails.add(email);
   }
 
-  const profiles = new Map<string, { name: string; email: string }>();
+  const profiles = new Map<string, { name: string; email: string; phone: string; country: string }>();
+  const text = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
   const byEmail = new Map<string, string>();
   const ids = [...userIds];
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await db.from("profiles").select("id,full_name,email").in("id", ids.slice(i, i + 200));
+    const { data } = await db.from("profiles").select("id,full_name,email,phone,country").in("id", ids.slice(i, i + 200));
     for (const p of (data ?? []) as Array<Record<string, unknown>>) {
-      profiles.set(String(p.id), { name: String(p.full_name ?? "").trim(), email: firstEmail(p.email) });
+      profiles.set(String(p.id), {
+        name: text(p.full_name),
+        email: firstEmail(p.email),
+        phone: text(p.phone),
+        country: text(p.country),
+      });
     }
   }
   const emails = [...looseEmails];
   for (let i = 0; i < emails.length; i += 100) {
-    const { data } = await db.from("profiles").select("id,full_name,email").in("email", emails.slice(i, i + 100));
+    const { data } = await db.from("profiles").select("id,full_name,email,phone,country").in("email", emails.slice(i, i + 100));
     for (const p of (data ?? []) as Array<Record<string, unknown>>) {
       const email = firstEmail(p.email);
       byEmail.set(email, String(p.id));
-      profiles.set(String(p.id), { name: String(p.full_name ?? "").trim(), email });
+      profiles.set(String(p.id), { name: text(p.full_name), email, phone: text(p.phone), country: text(p.country) });
     }
   }
 
   const students = new Map<string, Student>();
-  const add = (userIdRaw: unknown, emailRaw: unknown, nameRaw: unknown, kind: unknown, date: unknown) => {
+  const add = (
+    userIdRaw: unknown,
+    emailRaw: unknown,
+    nameRaw: unknown,
+    kind: unknown,
+    date: unknown,
+    phoneRaw?: unknown,
+    countryRaw?: unknown,
+  ) => {
     const email = firstEmail(emailRaw);
     const userId = userIdRaw ? String(userIdRaw) : email ? byEmail.get(email) ?? null : null;
     const key = userId ?? email;
@@ -120,6 +136,8 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
       userId,
       email: profile?.email || email,
       name: profile?.name || String(nameRaw ?? "").trim(),
+      phone: profile?.phone || "",
+      country: profile?.country || "",
       kinds: new Set<string>(),
       enrolledOn: day,
     };
@@ -127,11 +145,16 @@ async function loadStudents(db: ReturnType<typeof createAdminClient>) {
     if (day && (!current.enrolledOn || day < current.enrolledOn)) current.enrolledOn = day;
     if (!current.name) current.name = String(nameRaw ?? "").trim();
     if (!current.email) current.email = email;
+    // الحساب أولًا، ولو ناقص نكمّل من جدول المدفوعات.
+    if (!current.phone) current.phone = text(phoneRaw);
+    if (!current.country) current.country = text(countryRaw);
     students.set(key, current);
   };
 
   for (const row of enrollmentRows) add(row.user_id, row.student_email, row.student_name, row.journey_type, row.created_at);
-  for (const row of paymentRows) add(row.user_id, row.email, row.student_name, row.journey_kind, row.paid_at ?? row.created_at);
+  for (const row of paymentRows) {
+    add(row.user_id, row.email, row.student_name, row.journey_kind, row.paid_at ?? row.created_at, row.phone, row.country);
+  }
 
   return students;
 }
@@ -184,6 +207,8 @@ export async function getLicenseRows(): Promise<{ rows: LicenseRow[]; missing: b
       name: student?.name || String(l.student_name ?? "").trim() || "—",
       email: student?.email || firstEmail(l.student_email),
       hasAccount: Boolean(l.user_id),
+      phone: student?.phone || "",
+      country: student?.country || "",
       subscription: student ? kindLabel(student.kinds) : "—",
       enrolledOn: student?.enrolledOn || "",
       activationKey: String(l.activation_key ?? ""),

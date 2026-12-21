@@ -46,7 +46,12 @@ export default function LicensesTable({ rows, missing }: Props) {
     return rows.filter(
       (r) =>
         (status === "all" || r.status === status) &&
-        (!term || r.name.toLowerCase().includes(term) || r.email.toLowerCase().includes(term) || r.activationKey.toLowerCase().includes(term)),
+        (!term ||
+          r.name.toLowerCase().includes(term) ||
+          r.email.toLowerCase().includes(term) ||
+          r.phone.includes(term) ||
+          r.country.toLowerCase().includes(term) ||
+          r.activationKey.toLowerCase().includes(term)),
     );
   }, [rows, search, status]);
 
@@ -166,6 +171,17 @@ export default function LicensesTable({ rows, missing }: Props) {
                   <p className="text-[10px] font-semibold text-slate-400" dir="ltr">
                     {row.email || "—"}
                   </p>
+                  {row.country || row.phone ? (
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[10px] font-semibold text-slate-500">
+                      {row.country ? <span>{row.country}</span> : null}
+                      {row.country && row.phone ? <span className="text-slate-300">·</span> : null}
+                      {row.phone ? (
+                        <span dir="ltr" className="font-mono">
+                          {row.phone}
+                        </span>
+                      ) : null}
+                    </p>
+                  ) : null}
                   {!row.hasAccount ? <p className="text-[9px] font-bold text-amber-600">مالوش حساب على المنصة</p> : null}
                 </td>
                 <td className={`${CELL} font-bold text-[#07152E]`}>{row.subscription}</td>
