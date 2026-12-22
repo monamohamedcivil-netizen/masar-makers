@@ -1,6 +1,6 @@
 "use server";
 
-import { projectMediaUrl } from "@/lib/projects/media-url";
+import { projectMediaUrl, projectVideoUrl } from "@/lib/projects/media-url";
 import {
   createAdminClient,
   createClient,
@@ -304,15 +304,8 @@ function normalizeImportedImages(
       return `/images/student-projects/${path}`;
     });
 }
-    const videoUrlsByPath = new Map<string, string>();
-    for (const row of projectRows as Array<{ video_storage_path?: string | null }>) {
-      const path = row.video_storage_path?.trim();
-      if (!path || videoUrlsByPath.has(path)) continue;
-      const { data: signed } = await supabase.storage
-        .from("student-projects")
-        .createSignedUrl(path, 60 * 60);
-      if (signed?.signedUrl) videoUrlsByPath.set(path, signed.signedUrl);
-    }
+    // الفيديو بيتجهّز لحظة التشغيل بس من /api/project-video (Supabase أو Bunny)،
+    // بدل ما نوقّع روابط لكل الفيديوهات مع كل فتح للصفحة (منى 22/12/2026).
 
     const projects: AdminCourseProject[] =
   projectRows.map((project) => {
@@ -385,7 +378,7 @@ studentEmail:
       submittedAt: project.submitted_at,
       reviewedAt: project.reviewed_at,
       adminNotes: project.admin_notes,
-      videoUrl: videoDirect ?? (videoPath ? videoUrlsByPath.get(videoPath) ?? null : null),
+      videoUrl: videoDirect ?? (videoPath ? projectVideoUrl(String(project.id), videoPath) : null),
       images: [
         ...uploadedImages,
         ...importedImages,

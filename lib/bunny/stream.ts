@@ -23,6 +23,26 @@ function required(name: string) {
   return value;
 }
 
+export type BunnyLibraryConfig = {
+  libraryId: string;
+  apiKey: string;
+  cdnHostname: string;
+};
+
+/*
+ * مكتبة Bunny منفصلة لفيديوهات مشاريع الطلاب (منى 22/12/2026):
+ * - علشان استهلاكها يبان لوحده ومايزاحمش مكتبة المحاضرات.
+ * - إعداداتها في Bunny: دقة لحد 720p بس + MP4 fallback، فالفيديو بيتعرض مضغوط.
+ * لو المتغيرات مش موجودة، فيديوهات المشاريع بتفضل على Supabase زي الأول.
+ */
+export function getBunnyProjectsConfig(): BunnyLibraryConfig | null {
+  const libraryId = process.env.BUNNY_PROJECTS_LIBRARY_ID?.trim();
+  const apiKey = process.env.BUNNY_PROJECTS_API_KEY?.trim();
+  const cdnHostname = process.env.BUNNY_PROJECTS_CDN_HOSTNAME?.trim();
+  if (!libraryId || !apiKey || !cdnHostname) return null;
+  return { libraryId, apiKey, cdnHostname };
+}
+
 export function getBunnyConfig() {
   return {
     libraryId: required("BUNNY_STREAM_LIBRARY_ID"),
@@ -36,8 +56,9 @@ export function getBunnyConfig() {
 async function bunnyFetch(
   path: string,
   init: RequestInit = {},
+  library?: BunnyLibraryConfig,
 ) {
-  const { libraryId, apiKey } = getBunnyConfig();
+  const { libraryId, apiKey } = library ?? getBunnyConfig();
 
   const response = await fetch(
     `https://video.bunnycdn.com/library/${libraryId}${path}`,
@@ -71,6 +92,7 @@ async function bunnyFetch(
 
 export async function createBunnyVideo(
   title: string,
+  library?: BunnyLibraryConfig,
 ): Promise<BunnyVideo> {
   return bunnyFetch("/videos", {
     method: "POST",
@@ -80,15 +102,29 @@ export async function createBunnyVideo(
     body: JSON.stringify({
       title,
     }),
-  });
+  }, library);
 }
 
 export async function getBunnyVideo(
   videoId: string,
+  library?: BunnyLibraryConfig,
 ): Promise<BunnyVideo> {
   return bunnyFetch(`/videos/${videoId}`, {
     method: "GET",
-  });
+  }, library);
+}
+
+/** رفع ملف الفيديو نفسه من السيرفر (بنستخدمه في نقل الفيديوهات القديمة). */
+export async function uploadBunnyVideoBody(
+  videoId: string,
+  body: ArrayBuffer,
+  library?: BunnyLibraryConfig,
+) {
+  await bunnyFetch(`/videos/${videoId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/octet-stream" },
+    body,
+  }, library);
 }
 
 export async function listBunnyVideos(
@@ -105,16 +141,18 @@ export async function listBunnyVideos(
 
 export async function deleteBunnyVideo(
   videoId: string,
+  library?: BunnyLibraryConfig,
 ) {
   await bunnyFetch(`/videos/${videoId}`, {
     method: "DELETE",
-  });
+  }, library);
 }
 
 export function createBunnyTusCredentials(
   videoId: string,
+  library?: BunnyLibraryConfig,
 ) {
-  const { libraryId, apiKey } = getBunnyConfig();
+  const { libraryId, apiKey } = library ?? getBunnyConfig();
 
   const expirationTime =
     Math.floor(Date.now() / 1000) + 24 * 60 * 60;
