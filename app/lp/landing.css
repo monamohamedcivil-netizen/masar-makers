@@ -4,7 +4,7 @@
   --ok:#5BC48A;
   --f-display:var(--font-main),system-ui,sans-serif;
   --f-body:var(--font-main),system-ui,sans-serif;
-  --f-mono:var(--lp-mono),ui-monospace,Menlo,Consolas,monospace;
+  --f-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
   --r:14px;
   color-scheme:dark;
 }
