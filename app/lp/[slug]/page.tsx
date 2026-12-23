@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
 
 import LandingView from "@/components/landing/LandingView";
@@ -12,12 +11,12 @@ import "../landing.css";
 
 export const dynamic = "force-dynamic";
 
-const mono = JetBrains_Mono({
-  variable: "--lp-mono",
-  subsets: ["latin"],
-  weight: ["500", "700"],
-  display: "swap",
-});
+/*
+ * خط JetBrains Mono (للتسميات التقنية زي STA 0+000) بيتحمّل من Google وقت فتح الصفحة،
+ * مش وقت البناء: تنزيله وقت البناء على DigitalOcean فشل أكتر من مرة ووقّف النشر (منى 23/12/2026).
+ */
+const MONO_FONT_CSS =
+  "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -74,7 +73,9 @@ export default async function LandingPage({ params }: PageProps) {
   if (!page) notFound();
 
   return (
-    <div className={mono.variable}>
+    <div>
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+      <link rel="stylesheet" href={MONO_FONT_CSS} precedence="default" />
       <LandingView
         content={page.content}
         whatsappNumber={page.whatsapp_number}
