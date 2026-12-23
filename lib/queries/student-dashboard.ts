@@ -1099,8 +1099,11 @@ pdfUrl:
   ];
 
   if (courseIds.length === 0) {
+    // شعار المدرب والبادج يظهروا حتى لو الحساب ملوش اشتراكات لسه (منى 23/12/2026).
     return {
     ...emptyDashboard(studentName, studentEmail, studentProfile),
+    isTrainer: String(profile?.role ?? "").toLowerCase() === "instructor",
+    honorTier: honorBadgeTier(honors),
     certificates,
     surveys,
     passport,
