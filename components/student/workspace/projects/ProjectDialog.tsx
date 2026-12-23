@@ -21,6 +21,11 @@ import {
 
 import { createProject } from "@/lib/projects/create-project";
 import { updateProject } from "@/lib/projects/update-project";
+import {
+  attachProjectBunnyVideo,
+  startProjectVideoUpload,
+} from "@/lib/projects/project-video-actions";
+import * as tus from "tus-js-client";
 import { createClient as createBrowserSupabaseClient } from "@/lib/supabase/client";
 
 import type {
@@ -723,6 +728,58 @@ export default function ProjectDialog({
           );
         }
 
+        // فيديو المشروع بيترفع على Bunny لو مكتبة المشاريع متظبطة (منى 22/12/2026)،
+        // وإلا بيترفع على Supabase زي الأول.
+        const bunnySession = await startProjectVideoUpload({
+          projectId: savedProjectId,
+          fileName: newVideo.name,
+          fileType: newVideo.type || "video/mp4",
+          fileSize: newVideo.size,
+        });
+
+        if (bunnySession.mode === "error") {
+          throw new Error(
+            isArabic
+              ? "تعذر تجهيز رفع الفيديو. حاول مرة أخرى."
+              : "Unable to start the video upload. Please try again.",
+          );
+        }
+
+        if (bunnySession.mode === "bunny") {
+          await new Promise<void>((resolve, reject) => {
+            const upload = new tus.Upload(newVideo, {
+              endpoint: bunnySession.endpoint,
+              retryDelays: [0, 3000, 5000, 10000, 20000],
+              headers: {
+                AuthorizationSignature: bunnySession.signature,
+                AuthorizationExpire: String(bunnySession.expirationTime),
+                VideoId: bunnySession.videoId,
+                LibraryId: bunnySession.libraryId,
+              },
+              metadata: {
+                filetype: newVideo.type || "video/mp4",
+                title: newVideo.name,
+              },
+              removeFingerprintOnSuccess: true,
+              onError: (error) => reject(error),
+              onSuccess: () => resolve(),
+            });
+            upload.start();
+          });
+
+          const attached = await attachProjectBunnyVideo({
+            projectId: savedProjectId,
+            videoId: bunnySession.videoId,
+          });
+
+          if (!attached.success) {
+            throw new Error(
+              isArabic
+                ? "اترفع الفيديو بس ما اتربطش بالمشروع. حاول مرة أخرى."
+                : "The video uploaded but could not be linked to the project.",
+            );
+          }
+        } else {
         const supabase =
           createBrowserSupabaseClient();
 
@@ -808,6 +865,7 @@ export default function ProjectDialog({
           await supabase.storage
             .from("student-projects")
             .remove([previousVideoPath]);
+        }
         }
       }
 

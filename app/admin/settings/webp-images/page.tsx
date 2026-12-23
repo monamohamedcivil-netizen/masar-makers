@@ -1,4 +1,5 @@
 import AdminPageHeader from "@/components/admin/layout/AdminPageHeader";
+import ProjectVideosBunnyTool from "@/components/admin/settings/ProjectVideosBunnyTool";
 import ProjectWebpImagesTool from "@/components/admin/settings/ProjectWebpImagesTool";
 import WebpImagesTool from "@/components/admin/settings/WebpImagesTool";
 
@@ -14,6 +15,7 @@ export default function WebpImagesPage() {
       />
       <WebpImagesTool />
       <ProjectWebpImagesTool />
+      <ProjectVideosBunnyTool />
     </div>
   );
 }

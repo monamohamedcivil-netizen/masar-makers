@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 
 import { PROJECT_BUCKET } from "./constants";
+import { deleteBunnyProjectVideo, isBunnyProjectVideo } from "./project-video";
 
 export async function createSignedProjectUrl(
   storagePath: string | null,
@@ -75,6 +76,10 @@ export async function uploadProjectVideo(
 export async function deleteProjectVideo(
   storagePath: string,
 ) {
+  if (isBunnyProjectVideo(storagePath)) {
+    await deleteBunnyProjectVideo(storagePath);
+    return;
+  }
   const supabase = await createClient();
   await supabase.storage
     .from(PROJECT_BUCKET)

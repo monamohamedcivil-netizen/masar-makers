@@ -1,5 +1,6 @@
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { PROJECT_BUCKET } from "@/lib/projects/constants";
+import { isBunnyProjectVideo, resolveBunnyProjectVideoUrl } from "@/lib/projects/project-video";
 
 /*
  * فيديو مشروع الطالب: الرابط الموقّع من Supabase بيتجهّز هنا بس لما الزائر يدوس تشغيل
@@ -45,6 +46,22 @@ export async function GET(request: Request) {
   }
 
   if (/^https?:\/\//.test(path)) return Response.redirect(path, 302);
+
+  // فيديو على Bunny: نحوّل لملف MP4 المضغوط (لحد 720p) بدل التخزين بتاع Supabase.
+  if (isBunnyProjectVideo(path)) {
+    const url = await resolveBunnyProjectVideoUrl(path);
+    if (url === "processing") {
+      return new Response("Video is still processing", {
+        status: 409,
+        headers: { "Cache-Control": "no-store", "Retry-After": "60" },
+      });
+    }
+    if (!url) return notFound();
+    return new Response(null, {
+      status: 302,
+      headers: { Location: url, "Cache-Control": "private, max-age=3000" },
+    });
+  }
 
   const { data, error } = await admin.storage.from(PROJECT_BUCKET).createSignedUrl(path, SIGN_SECONDS);
   if (error || !data?.signedUrl) return notFound();
