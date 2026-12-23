@@ -66,6 +66,7 @@ export interface EnrollmentRequestRow {
 const ACCOUNT_TYPE_BADGE: Record<AccountType, string> = {
   student: "bg-slate-100 text-slate-600",
   instructor: "bg-amber-100 text-amber-800",
+  mm_team: "bg-[#FFF1D6] text-[#07152E]",
   team: "bg-[#07152E] text-[#F7B548]",
   admin: "bg-violet-100 text-violet-800",
 };
