@@ -207,7 +207,7 @@ export default function PaymentsManager(props: Props) {
   // بحث سريع داخل الجدول (الاسم / الهاتف / البريد / الإصدار / الملاحظات).
   const [search, setSearch] = useState("");
   // فلتر نوع الحساب (فريق MM والأدمن مستبعدون من المدفوعات أصلًا).
-  const [accountFilter, setAccountFilter] = useState<"all" | "student" | "instructor" | "none">("all");
+  const [accountFilter, setAccountFilter] = useState<"all" | "student" | "instructor" | "mm_team" | "none">("all");
   const visibleRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     const byType =
@@ -436,6 +436,7 @@ export default function PaymentsManager(props: Props) {
                 <option value="all">كل أنواع الحسابات</option>
                 <option value="student">طالب</option>
                 <option value="instructor">مدرب</option>
+                <option value="mm_team">MM Team</option>
                 <option value="none">بدون حساب على المنصة</option>
               </select>
 
@@ -542,7 +543,11 @@ export default function PaymentsManager(props: Props) {
                         )}
                       </td>
                       <td className="whitespace-nowrap px-2 py-1">
-                        {p.account_type === "instructor" ? (
+                        {p.account_type === "mm_team" ? (
+                          <span className="rounded-full bg-[#FFF1D6] px-2 py-0.5 text-[10px] font-black text-[#07152E]">
+                            MM Team
+                          </span>
+                        ) : p.account_type === "instructor" ? (
                           <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800">
                             مدرب
                           </span>

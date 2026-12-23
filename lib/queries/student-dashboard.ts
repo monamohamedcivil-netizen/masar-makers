@@ -208,6 +208,8 @@ export type StudentDashboardData = {
   studentName: string;
   /** حساب مدرب (profiles.role = instructor): شارة مميزة في صفحة رحلاتي التعليمية. */
   isTrainer?: boolean;
+  /** حساب MM Team (profiles.is_mm_team): بادج MM Team في صفحته (منى 24/12/2026). */
+  isMmTeam?: boolean;
   /** تكريم 2026: البادج الذهبي أو البادج البرونزي. */
   honorTier?: "gold" | "bronze" | null;
   studentEmail: string;
@@ -913,7 +915,7 @@ if (userId !== user.id) {
   ] = await Promise.all([
     adminSupabase
       .from("profiles")
-      .select("full_name,email,full_name_en,phone,country,role")
+      .select("full_name,email,full_name_en,phone,country,role,is_mm_team")
       .eq("id", userId)
       .maybeSingle(),
     supabase
@@ -1102,7 +1104,9 @@ pdfUrl:
     // شعار المدرب والبادج يظهروا حتى لو الحساب ملوش اشتراكات لسه (منى 23/12/2026).
     return {
     ...emptyDashboard(studentName, studentEmail, studentProfile),
-    isTrainer: String(profile?.role ?? "").toLowerCase() === "instructor",
+    // شعار المدرب للمدربين وكمان للأدمن (منى 24/12/2026).
+    isTrainer: ["instructor", "admin", "super_admin"].includes(String(profile?.role ?? "").toLowerCase()),
+    isMmTeam: (profile as { is_mm_team?: boolean } | null)?.is_mm_team === true,
     honorTier: honorBadgeTier(honors),
     certificates,
     surveys,
@@ -3183,7 +3187,9 @@ const surveysRemaining = Math.max(
 
   return {
     studentName,
-    isTrainer: String(profile?.role ?? "").toLowerCase() === "instructor",
+    // شعار المدرب للمدربين وكمان للأدمن (منى 24/12/2026).
+    isTrainer: ["instructor", "admin", "super_admin"].includes(String(profile?.role ?? "").toLowerCase()),
+    isMmTeam: (profile as { is_mm_team?: boolean } | null)?.is_mm_team === true,
     honorTier: honorBadgeTier(honors),
     studentEmail,
     studentProfile,

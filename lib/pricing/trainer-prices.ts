@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { isTrainerRole } from "@/lib/accounts/account-type";
+import { getsTrainerPricing } from "@/lib/accounts/account-type";
 import {
   DEFAULT_TRAINER_PERCENT,
   clampPercent,
@@ -58,10 +58,11 @@ export async function loadTrainerPricing(db: SupabaseClient): Promise<TrainerPri
   };
 }
 
-/** هل هذا المستخدم مدرب؟ (profiles.role = instructor). أي خطأ = ليس مدربًا. */
+/** هل المستخدم ليه أسعار المدربين؟ (مدرب أو MM Team). أي خطأ = لأ. */
 export async function isTrainerUser(db: SupabaseClient, userId: string | null | undefined): Promise<boolean> {
   if (!userId) return false;
-  const { data, error } = await db.from("profiles").select("role").eq("id", userId).maybeSingle();
+  const { data, error } = await db.from("profiles").select("role,is_mm_team").eq("id", userId).maybeSingle();
   if (error) return false;
-  return isTrainerRole((data as { role?: unknown } | null)?.role);
+  const row = data as { role?: unknown; is_mm_team?: unknown } | null;
+  return getsTrainerPricing(row?.role, row?.is_mm_team);
 }

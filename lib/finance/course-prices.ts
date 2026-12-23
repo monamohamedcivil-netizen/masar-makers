@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { egpFromSar, isEgyptResident } from "@/lib/pricing/student-currency";
 import { findChatCourse, isOneDayJourneyType, variantStageOf } from "@/lib/webchat/courses";
-import { isTrainerRole } from "@/lib/accounts/account-type";
+import { getsTrainerPricing } from "@/lib/accounts/account-type";
 import { loadTrainerPricing, type TrainerPricing } from "@/lib/pricing/trainer-prices";
 import { computeTrainerPrice, trainerKey } from "@/lib/pricing/trainer-shared";
 
@@ -92,7 +92,7 @@ export async function suggestListPrices(
   const userIds = [...new Set(enrollments.map((e) => e.user_id).filter(Boolean))] as string[];
   const [{ data: profiles }, { data: sarRate }] = await Promise.all([
     userIds.length
-      ? db.from("profiles").select("id,country,phone,role").in("id", userIds)
+      ? db.from("profiles").select("id,country,phone,role,is_mm_team").in("id", userIds)
       : Promise.resolve({ data: [] as AnyRow[] }),
     db.from("finance_exchange_rates").select("rate_to_egp").eq("currency", "SAR").maybeSingle(),
   ]);
@@ -101,7 +101,7 @@ export async function suggestListPrices(
   );
   const rate = Number((sarRate as AnyRow | null)?.rate_to_egp);
   const trainerUsers = new Set(
-    ((profiles ?? []) as AnyRow[]).filter((p) => isTrainerRole(p.role)).map((p) => String(p.id)),
+    ((profiles ?? []) as AnyRow[]).filter((p) => getsTrainerPricing(p.role, p.is_mm_team)).map((p) => String(p.id)),
   );
   const trainerPricing: TrainerPricing | null = trainerUsers.size ? await loadTrainerPricing(db) : null;
   /** أسعار المدرب لصفوف كورس/مستوى (السعر الأصلي − النسبة، أو التعديل اليدوي). */

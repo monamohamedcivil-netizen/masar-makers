@@ -95,7 +95,7 @@ export async function applyAutoFlags(
           "user_id,course_id,student_email,rating,general_survey_completed,detailed_survey_completed",
         )
         .limit(5000),
-      admin.from("profiles").select("id,email,role").limit(5000),
+      admin.from("profiles").select("id,email,role,is_mm_team").limit(5000),
       admin.from("courses").select("id,course_code"),
       enrollmentIds.length
         ? admin.from("enrollments").select("id,user_id").in("id", enrollmentIds)
@@ -140,9 +140,11 @@ export async function applyAutoFlags(
 
   const userByEmail = new Map<string, string>();
   const trainerIds = new Set<string>();
+  const mmTeamIds = new Set<string>();
   for (const pr of (profileRes.data ?? []) as Array<Record<string, unknown>>) {
     if (pr.email) userByEmail.set(lower(pr.email), String(pr.id));
     if (lower(pr.role) === "instructor") trainerIds.add(String(pr.id));
+    if (pr.is_mm_team === true) mmTeamIds.add(String(pr.id));
   }
 
   const courseByCode = new Map<string, string>();
@@ -167,7 +169,9 @@ export async function applyAutoFlags(
       if (uid) ids.add(uid);
     }
     if (ids.size === 0) return null;
-    return [...ids].some((u) => trainerIds.has(u)) ? "instructor" : "student";
+    if ([...ids].some((u) => trainerIds.has(u))) return "instructor";
+    if ([...ids].some((u) => mmTeamIds.has(u))) return "mm_team";
+    return "student";
   };
 
   return rows.map((p) => {

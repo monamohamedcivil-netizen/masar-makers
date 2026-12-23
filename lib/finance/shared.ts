@@ -59,7 +59,7 @@ export interface FinancePayment {
   /** يُحسب تلقائيًا: none = لم يسجّل بالمنصة، registered = له حساب بلا اشتراك نشط بالكورس، enrolled = مشترك. */
   account_status?: "none" | "registered" | "enrolled";
   /** نوع حساب صاحب الدفعة: طالب / مدرب (null = بدون حساب على المنصة). */
-  account_type?: "student" | "instructor" | null;
+  account_type?: "student" | "instructor" | "mm_team" | null;
 }
 
 /**

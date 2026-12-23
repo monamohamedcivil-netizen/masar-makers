@@ -642,6 +642,7 @@ for (const bonusRow of bonusPointRows) {
             INTERNAL_ACCOUNT_EMAILS.includes(
               String(profile?.email ?? "").trim().toLowerCase(),
             ),
+        profile && "is_mm_team" in profile ? profile.is_mm_team === true : false,
       ),
       suspensionReason:
         typeof profile?.suspension_reason === "string"
