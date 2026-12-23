@@ -43,6 +43,12 @@ interface Cell {
   count: number;
 }
 
+/* أعمدة الكورس والرحلة والإجمالي ثابتة على اليمين، والشهور بس اللي بتتحرك بالسكرول. */
+const STICKY_1 = "sticky right-0 z-10 w-[170px] min-w-[170px] max-w-[170px]";
+const STICKY_2 = "sticky right-[170px] z-10 w-[90px] min-w-[90px] max-w-[90px]";
+const STICKY_3 = "sticky right-[260px] z-10 w-[90px] min-w-[90px] max-w-[90px] shadow-[-6px_0_8px_-6px_rgba(7,21,46,0.25)]";
+const STICKY_12 = "sticky right-0 z-10 w-[260px] min-w-[260px] max-w-[260px]";
+
 export default function CourseMonthMatrix({
   rows,
   titles,
@@ -200,9 +206,10 @@ export default function CourseMonthMatrix({
             <table className="w-max text-center text-xs">
               <thead>
                 <tr className="text-[11px] font-black text-slate-500">
-                  <th className="min-w-[170px] p-2 text-right">الكورس</th>
-                  <th className="min-w-[90px] p-2">الرحلة</th>
-                  <th className="min-w-[90px] p-2">الإجمالي</th>
+                  {/* أول 3 أعمدة ثابتة والسكرول بين الشهور بس (منى 24/12/2026). */}
+                  <th className={`${STICKY_1} z-20 bg-white p-2 text-right`}>الكورس</th>
+                  <th className={`${STICKY_2} z-20 bg-white p-2`}>الرحلة</th>
+                  <th className={`${STICKY_3} z-20 bg-white p-2`}>الإجمالي</th>
                   {model.monthKeys.map((k) => (
                     <th key={k} className="min-w-[90px] p-2">
                       {monthLabel(k)}
@@ -226,16 +233,16 @@ export default function CourseMonthMatrix({
                       } ${firstOneDay ? "border-t-4 border-t-sky-300" : ""}`}
                     >
                       <td
-                        className={`p-2 text-right font-black text-[#07152E] ${
-                          oneDay ? "border-r-4 border-r-sky-400" : ""
+                        className={`${STICKY_1} p-2 text-right font-black text-[#07152E] ${
+                          oneDay ? "border-r-4 border-r-sky-400 bg-sky-50" : "bg-white"
                         }`}
                       >
                         {courseName(m.course)}
                       </td>
-                      <td className={`p-2 font-bold ${oneDay ? "text-sky-700" : "text-slate-600"}`}>
+                      <td className={`${STICKY_2} p-2 font-bold ${oneDay ? "bg-sky-50 text-sky-700" : "bg-white text-slate-600"}`}>
                         {m.journey}
                       </td>
-                      <td className="bg-slate-50 p-2 font-black">
+                      <td className={`${STICKY_3} bg-slate-50 p-2 font-black`}>
                         {fmt(total.income)}
                         <span className="block text-[10px] font-bold text-slate-500">
                           {total.count} مشترك
@@ -272,10 +279,10 @@ export default function CourseMonthMatrix({
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-slate-200 font-black text-[#07152E]">
-                  <td className="p-2 text-right" colSpan={2}>
+                  <td className={`${STICKY_12} bg-white p-2 text-right`} colSpan={2}>
                     الإجمالي
                   </td>
-                  <td className="bg-slate-100 p-2">
+                  <td className={`${STICKY_3} bg-slate-100 p-2`}>
                     {fmt(model.grand.income)}
                     <span className="block text-[10px] font-bold text-slate-500">
                       {model.grand.count} مشترك
