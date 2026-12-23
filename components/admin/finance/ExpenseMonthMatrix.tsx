@@ -49,6 +49,12 @@ const CATEGORY_BADGE: Record<ExpenseCategory, string> = {
   salary: "bg-violet-50 text-violet-700",
 };
 
+/* أعمدة جهة الصرف والتصنيف والإجمالي ثابتة على اليمين، والشهور بس اللي بتتحرك بالسكرول. */
+const STICKY_1 = "sticky right-0 z-10 w-[170px] min-w-[170px] max-w-[170px]";
+const STICKY_2 = "sticky right-[170px] z-10 w-[100px] min-w-[100px] max-w-[100px]";
+const STICKY_3 = "sticky right-[270px] z-10 w-[90px] min-w-[90px] max-w-[90px] shadow-[-6px_0_8px_-6px_rgba(7,21,46,0.25)]";
+const STICKY_12 = "sticky right-0 z-10 w-[270px] min-w-[270px] max-w-[270px]";
+
 export default function ExpenseMonthMatrix({
   expenses,
 }: {
@@ -172,9 +178,10 @@ export default function ExpenseMonthMatrix({
           <table className="w-max text-center text-xs">
             <thead>
               <tr className="text-[11px] font-black text-slate-500">
-                <th className="min-w-[170px] p-2 text-right">جهة الصرف</th>
-                <th className="min-w-[100px] p-2">التصنيف</th>
-                <th className="min-w-[90px] p-2">الإجمالي</th>
+                {/* أول 3 أعمدة ثابتة والسكرول بين الشهور بس (منى 24/12/2026). */}
+                <th className={`${STICKY_1} z-20 bg-white p-2 text-right`}>جهة الصرف</th>
+                <th className={`${STICKY_2} z-20 bg-white p-2`}>التصنيف</th>
+                <th className={`${STICKY_3} z-20 bg-white p-2`}>الإجمالي</th>
                 {model.monthKeys.map((k) => (
                   <th key={k} className="min-w-[90px] p-2">
                     {monthLabel(k)}
@@ -188,13 +195,13 @@ export default function ExpenseMonthMatrix({
                 const row = model.grid.get(key)!;
                 return (
                   <tr key={key} className="border-t border-slate-100">
-                    <td className="p-2 text-right font-black text-[#07152E]">{m.payee}</td>
-                    <td className="p-2">
+                    <td className={`${STICKY_1} bg-white p-2 text-right font-black text-[#07152E]`}>{m.payee}</td>
+                    <td className={`${STICKY_2} bg-white p-2`}>
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${CATEGORY_BADGE[m.category]}`}>
                         {EXPENSE_CATEGORY_LABELS[m.category]}
                       </span>
                     </td>
-                    <td className="bg-slate-50 p-2 font-black">{fmt(model.rowTotal(key))}</td>
+                    <td className={`${STICKY_3} bg-slate-50 p-2 font-black`}>{fmt(model.rowTotal(key))}</td>
                     {model.monthKeys.map((k) => {
                       const v = row.get(k);
                       return (
@@ -219,10 +226,10 @@ export default function ExpenseMonthMatrix({
               {category === "all"
                 ? CATEGORY_ORDER.filter((c) => model.categoryTotals.get(c)).map((c) => (
                     <tr key={c} className="border-t border-slate-200 text-slate-600">
-                      <td className="p-2 text-right font-bold" colSpan={2}>
+                      <td className={`${STICKY_12} bg-white p-2 text-right font-bold`} colSpan={2}>
                         إجمالي {EXPENSE_CATEGORY_LABELS[c]}
                       </td>
-                      <td className="bg-slate-50 p-2 font-black">{fmt(model.categoryTotals.get(c) ?? 0)}</td>
+                      <td className={`${STICKY_3} bg-slate-50 p-2 font-black`}>{fmt(model.categoryTotals.get(c) ?? 0)}</td>
                       {model.monthKeys.map((k) => {
                         const v = model.rowKeys
                           .filter((key) => model.meta.get(key)!.category === c)
@@ -237,10 +244,10 @@ export default function ExpenseMonthMatrix({
                   ))
                 : null}
               <tr className="border-t-2 border-slate-200 font-black text-[#07152E]">
-                <td className="p-2 text-right" colSpan={2}>
+                <td className={`${STICKY_12} bg-white p-2 text-right`} colSpan={2}>
                   الإجمالي
                 </td>
-                <td className="bg-slate-100 p-2">{fmt(model.grand)}</td>
+                <td className={`${STICKY_3} bg-slate-100 p-2`}>{fmt(model.grand)}</td>
                 {model.monthKeys.map((k) => {
                   const t = model.colTotals.get(k);
                   return (
