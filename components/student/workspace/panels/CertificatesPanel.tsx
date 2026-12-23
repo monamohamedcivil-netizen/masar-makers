@@ -252,44 +252,8 @@ const [openedCertificates, setOpenedCertificates] =
     );
   }
 
-  const hasSingleCertificate =
-    sortedCertificates.length === 1;
-
-  return (
-    <>
-      <section dir="rtl" className="space-y-6">
-        {honorTier ? <HonorBanner tier={honorTier} /> : null}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-sm font-bold text-[#F7B548]">
-              إنجازاتك المعتمدة
-            </p>
-
-            <h2 className="mt-0 text-2xl font-black text-[#07152E]">
-              شهاداتي
-            </h2>
-
-            <p className="mt-0 text-sm text-slate-500">
-              جميع الشهادات التي أُصدرت لك من منصة Masar Makers.
-            </p>
-          </div>
-
-          <div className="w-fit rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-[#07152E] shadow-sm">
-            {sortedCertificates.length}{" "}
-            {sortedCertificates.length === 1
-              ? "شهادة"
-              : "شهادات"}
-          </div>
-        </div>
-
-        <div
-          className={
-            hasSingleCertificate
-              ? "mx-auto max-w-4xl"
-              : "grid gap-3 md:grid-cols-2 xl:grid-cols-3"
-          }
-        >
-          {sortedCertificates.map((certificate) => {
+  // كارت الشهادة (نفس الشكل في القسمين).
+  const renderCertificateCard = (certificate: StudentCertificate) => {
             
 
             return (
@@ -418,7 +382,77 @@ const [openedCertificates, setOpenedCertificates] =
   </div>
 </article>
             );
-          })}
+  };
+
+  /*
+   * تبويب الشهادات قسمين (منى 24/12/2026):
+   * - شهادات الامتنان: الامتنان والوفاء (القسم بيختفي لو الطالب ملوش ولا واحدة).
+   * - شهادات رحلات الاحتراف: شهادات الكورسات.
+   */
+  const honorCertificates = sortedCertificates.filter(
+    (c) => c.kind === "gratitude" || c.kind === "loyalty",
+  );
+  const courseCertificates = sortedCertificates.filter(
+    (c) => c.kind !== "gratitude" && c.kind !== "loyalty",
+  );
+  const gridClass = (count: number) =>
+    count === 1 ? "mx-auto max-w-4xl" : "grid gap-3 md:grid-cols-2 xl:grid-cols-3";
+
+  return (
+    <>
+      <section dir="rtl" className="space-y-6">
+        {honorTier ? <HonorBanner tier={honorTier} /> : null}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-sm font-bold text-[#F7B548]">
+              إنجازاتك المعتمدة
+            </p>
+
+            <h2 className="mt-0 text-2xl font-black text-[#07152E]">
+              شهاداتي
+            </h2>
+
+            <p className="mt-0 text-sm text-slate-500">
+              جميع الشهادات التي أُصدرت لك من منصة Masar Makers.
+            </p>
+          </div>
+
+          <div className="w-fit rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-[#07152E] shadow-sm">
+            {sortedCertificates.length}{" "}
+            {sortedCertificates.length === 1
+              ? "شهادة"
+              : "شهادات"}
+          </div>
+        </div>
+
+        {honorCertificates.length > 0 ? (
+          <div className="space-y-3">
+            <h3 className="flex items-center gap-2 text-lg font-black text-[#07152E]">
+              <span className="h-5 w-1.5 rounded-full bg-[#F7B548]" />
+              شهادات الامتنان
+              <span className="text-xs font-bold text-slate-400">({honorCertificates.length})</span>
+            </h3>
+            <div className={gridClass(honorCertificates.length)}>
+              {honorCertificates.map((certificate) => renderCertificateCard(certificate))}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="space-y-3">
+          <h3 className="flex items-center gap-2 text-lg font-black text-[#07152E]">
+            <span className="h-5 w-1.5 rounded-full bg-[#07152E]" />
+            شهادات رحلات الاحتراف
+            <span className="text-xs font-bold text-slate-400">({courseCertificates.length})</span>
+          </h3>
+          {courseCertificates.length > 0 ? (
+            <div className={gridClass(courseCertificates.length)}>
+              {courseCertificates.map((certificate) => renderCertificateCard(certificate))}
+            </div>
+          ) : (
+            <p className="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-sm font-bold text-slate-500">
+              لسه مفيش شهادات كورسات. بعد ما تخلص رحلة احتراف وتتصدر شهادتها، هتظهر هنا.
+            </p>
+          )}
         </div>
       </section>
 
