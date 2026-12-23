@@ -16,7 +16,9 @@ type Item = {
   updatedAt: string;
 };
 
-export default function LandingPagesList({ pages }: { pages: Item[] }) {
+type FixedItem = { slug: string; title: string; signups: number };
+
+export default function LandingPagesList({ pages, fixedPages = [] }: { pages: Item[]; fixedPages?: FixedItem[] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [source, setSource] = useState<string>(pages[0]?.id ?? "");
@@ -55,13 +57,13 @@ export default function LandingPagesList({ pages }: { pages: Item[] }) {
               <th className="px-4 py-3 font-semibold">الصفحة</th>
               <th className="px-4 py-3 font-semibold">الرابط</th>
               <th className="px-4 py-3 font-semibold">الحالة</th>
-              <th className="px-4 py-3 font-semibold">الحجوزات</th>
+              <th className="px-4 py-3 font-semibold">الحجوزات / التسجيلات</th>
               <th className="px-4 py-3 font-semibold">آخر تعديل</th>
               <th className="px-4 py-3" />
             </tr>
           </thead>
           <tbody>
-            {pages.length === 0 ? (
+            {pages.length === 0 && fixedPages.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
                   لا توجد صفحات بعد. أنشئي أول صفحة من الأسفل.
@@ -120,6 +122,38 @@ export default function LandingPagesList({ pages }: { pages: Item[] }) {
                         <Trash2 className="h-3.5 w-3.5" /> حذف
                       </button>
                     ) : null}
+                  </div>
+                </td>
+              </tr>
+            ))}
+            {fixedPages.map((item) => (
+              <tr key={`fixed-${item.slug}`} className="border-t border-slate-100 bg-slate-50/60">
+                <td className="px-4 py-3 font-semibold text-[#07152E]">
+                  {item.title}
+                  <span className="mt-1 block text-[11px] font-bold text-slate-400">
+                    صفحة بتصميم خاص: تعديلها بيتم من خلال المبرمج، مش من المحرر.
+                  </span>
+                </td>
+                <td className="px-4 py-3 font-mono text-xs" dir="ltr">
+                  /lp/{item.slug}
+                </td>
+                <td className="px-4 py-3">
+                  <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">منشورة</span>
+                </td>
+                <td className="px-4 py-3 font-bold text-[#07152E]">
+                  {item.signups} <span className="text-xs font-bold text-slate-400">تسجيل</span>
+                </td>
+                <td className="px-4 py-3 text-slate-400">—</td>
+                <td className="px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <a
+                      href={`/lp/${item.slug}`}
+                      target="_blank"
+                      rel="noopener"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" /> فتح
+                    </a>
                   </div>
                 </td>
               </tr>
