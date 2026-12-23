@@ -20,6 +20,8 @@ type StudentStatisticsProps = {
   locale?: "ar" | "en";
   /** حساب مدرب: شارة «مدرب» مميزة بجوار شارة المستوى. */
   isTrainer?: boolean;
+  /** حساب MM Team: بادج MM Team جنب بادج المستوى. */
+  isMmTeam?: boolean;
   /** تكريم 2026: البادج الذهبي أو البادج البرونزي. */
   honorTier?: "gold" | "bronze" | null;
 };
@@ -32,6 +34,7 @@ export default function StudentStatistics({
   pointsToNextLevel = 0,
   locale = "ar",
   isTrainer = false,
+  isMmTeam = false,
   honorTier = null,
 }: StudentStatisticsProps) {
   const isArabic = locale === "ar";
@@ -154,6 +157,28 @@ export default function StudentStatistics({
             alt={isArabic ? "شعار مدرب معتمد" : "Certified Trainer badge"}
             fill
             sizes="(max-width: 640px) 64px, 115px"
+            className="object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.24)]"
+          />
+        </div>
+      ) : null}
+
+      {isMmTeam ? (
+        // البادج عريض (درع وأكاليل)، فالمربع أعرض من ارتفاعه (منى 24/12/2026).
+        <div
+          className="
+            relative order-first
+            h-[52px] w-[70px]
+            sm:h-[70px] sm:w-[95px]
+            lg:h-[86px] lg:w-[117px]
+            xl:h-[94px] xl:w-[128px]
+          "
+          title="MM Team — Masar Makers Team"
+        >
+          <Image
+            src="/images/badges/mm-team.webp"
+            alt="MM Team badge"
+            fill
+            sizes="(max-width: 640px) 70px, 128px"
             className="object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.24)]"
           />
         </div>

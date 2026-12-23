@@ -15,7 +15,7 @@ export interface AccountTypeResult {
 }
 
 /*
- * تغيير نوع الحساب من جدول الطلاب: طالب / مدرب / فريق MM.
+ * تغيير نوع الحساب من جدول الطلاب: طالب / مدرب / MM Team / فريق MM.
  * - لا يمكن تحويل أي حساب إلى أدمن، ولا تغيير حساب أدمن من هنا.
  * - الصلاحيات كلها صلاحيات طالب؛ المدرب فقط يرى أسعار المدربين.
  */
@@ -49,6 +49,7 @@ export async function setStudentAccountType(
     const patch = {
       role: next === "instructor" ? "instructor" : "student",
       is_internal: next === "team",
+      is_mm_team: next === "mm_team",
     };
 
     const { data: updated, error } = await supabase
@@ -60,6 +61,12 @@ export async function setStudentAccountType(
       .select("id");
 
     if (error) {
+      if (/is_mm_team/i.test(error.message)) {
+        return {
+          success: false,
+          message: "شغّلي ملف 20261224_mm_team_accounts.sql في Supabase أولًا.",
+        };
+      }
       if (/is_internal/i.test(error.message)) {
         return {
           success: false,

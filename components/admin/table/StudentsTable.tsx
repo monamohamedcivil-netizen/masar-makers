@@ -119,6 +119,7 @@ export default function StudentsTable({
     const counts: Record<AccountType, number> = {
       student: 0,
       instructor: 0,
+      mm_team: 0,
       team: 0,
       admin: 0,
     };
@@ -182,12 +183,13 @@ export default function StudentsTable({
       </div>
 
       {/* إحصائيات نوع الحساب (الضغط على البطاقة = فلتر) */}
-      <div className="grid grid-cols-2 gap-2 border-b border-slate-200 bg-white p-4 sm:grid-cols-5 sm:px-6">
+      <div className="grid grid-cols-2 gap-2 border-b border-slate-200 bg-white p-4 sm:grid-cols-6 sm:px-6">
         {(
           [
             ["all", "كل الحسابات", students.length],
             ["student", ACCOUNT_TYPE_LABEL.student, typeCounts.student],
             ["instructor", ACCOUNT_TYPE_LABEL.instructor, typeCounts.instructor],
+            ["mm_team", ACCOUNT_TYPE_LABEL.mm_team, typeCounts.mm_team],
             ["team", ACCOUNT_TYPE_LABEL.team, typeCounts.team],
             ["admin", ACCOUNT_TYPE_LABEL.admin, typeCounts.admin],
           ] as const
@@ -235,7 +237,8 @@ export default function StudentsTable({
             filteredStudents.filter(
               (student) =>
                 student.accountType === "student" ||
-                student.accountType === "instructor",
+                student.accountType === "instructor" ||
+                student.accountType === "mm_team",
             ).length
           }{" "}
           طالب
@@ -1505,6 +1508,8 @@ function AccountTypeCell({ student }: { student: StudentRow }) {
             ? "border-emerald-200 bg-emerald-50 text-emerald-800"
             : value === "team"
               ? "border-violet-200 bg-violet-50 text-violet-800"
+              : value === "mm_team"
+                ? "border-[#F7B548] bg-[#FFF6E2] text-[#07152E]"
               : "border-slate-200 bg-white text-[#07152E]"
         }`}
       >

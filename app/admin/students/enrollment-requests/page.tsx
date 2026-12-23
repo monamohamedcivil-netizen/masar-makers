@@ -78,7 +78,7 @@ export default async function EnrollmentRequestsPage() {
     ),
     // نوع الحساب (طالب / فريق MM / مدرب / أدمن) تحت اسم صاحب الطلب.
     userIds.length
-      ? admin.from("profiles").select("id,role,is_internal").in("id", userIds)
+      ? admin.from("profiles").select("id,role,is_internal,is_mm_team").in("id", userIds)
       : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
     // إشعارات تأخير السداد اللي اتبعتت فعلًا (stage = عدد الإشعارات اللي وصلت)، بأي حالة.
     userIds.length
@@ -105,7 +105,7 @@ export default async function EnrollmentRequestsPage() {
   const accountTypes = new Map<string, AccountType>(
     ((profileRows ?? []) as Array<Record<string, unknown>>).map((p) => [
       String(p.id),
-      accountTypeOf(p.role, p.is_internal),
+      accountTypeOf(p.role, p.is_internal, p.is_mm_team),
     ]),
   );
   const splitCourses = new Set(

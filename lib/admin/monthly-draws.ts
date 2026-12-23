@@ -842,7 +842,7 @@ export async function prepareMonthlyDrawParticipants(
   const { data: profiles, error: profilesError } =
     await supabase
       .from("profiles")
-      .select("id,full_name,full_name_en,role,is_active")
+      .select("id,full_name,full_name_en,role,is_active,is_mm_team")
       .eq("is_active", true);
 
   if (profilesError) {
@@ -858,7 +858,8 @@ export async function prepareMonthlyDrawParticipants(
         profile.role ?? "",
       ).toLowerCase();
 
-      // الأدمن والسوبر أدمن والمدربون لا يدخلون السحب (فريق MM يدخل مثل الطلاب).
+      // الأدمن والسوبر أدمن والمدربون و MM Team لا يدخلون السحب (فريق MM يدخل مثل الطلاب).
+      if ((profile as { is_mm_team?: boolean }).is_mm_team === true) return false;
       return !["admin", "super_admin", "instructor"].includes(role);
     },
   );
