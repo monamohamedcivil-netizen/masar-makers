@@ -4,7 +4,7 @@
  * - أدمن    : profiles.role = admin / super_admin (لا يتغير من الجدول).
  * - فريق MM : profiles.is_internal = true (يُستبعد من الإحصائيات، صلاحيات طالب).
  * - مدرب    : profiles.role = instructor (صلاحيات طالب + أسعار المدربين في الشات).
- * - MM Team : profiles.is_mm_team = true (صلاحيات طالب + بادج MM Team في صفحته، منى 24/12/2026).
+ * - MM Team : profiles.is_mm_team = true (صلاحيات طالب + بادج MM Team + أسعار المدربين، منى 24/12/2026).
  * - طالب    : profiles.role = student.
  */
 
@@ -29,6 +29,11 @@ export function isAdminRole(role: unknown): boolean {
 
 export function isTrainerRole(role: unknown): boolean {
   return String(role ?? "").trim().toLowerCase() === "instructor";
+}
+
+/** أسعار المدربين (جدول أسعار اشتراكات المدرب): للمدرب و MM Team (منى 24/12/2026). */
+export function getsTrainerPricing(role: unknown, isMmTeam?: unknown): boolean {
+  return isTrainerRole(role) || isMmTeam === true;
 }
 
 export function accountTypeOf(role: unknown, isInternal: unknown, isMmTeam?: unknown): AccountType {
