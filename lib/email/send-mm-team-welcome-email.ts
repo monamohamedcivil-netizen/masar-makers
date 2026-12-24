@@ -38,7 +38,7 @@ export async function sendMmTeamWelcomeEmail({ name, email }: { name: string; em
               بقيت فرد من عائلة Masar Makers، وده تقدير لدورك ووجودك معانا في الرحلة.
             </p>
             <p style="color:#475569;font-size:15px;line-height:1.9;margin:0 0 28px;">
-              بادج <b>MM Team</b> ظاهر دلوقتي في صفحتك على المنصة، ومتاح لك أسعار المدربين في اشتراكات الكورسات.
+              بادج <b>MM Team</b> ظاهر دلوقتي في صفحتك على المنصة، ومتاح لك خصم فريق Masar Makers عند اشتراكك في رحلاتنا التعليمية.
             </p>
             <a href="${buttonUrl}" style="display:inline-block;background:#F7B548;color:#07152E;text-decoration:none;font-size:16px;font-weight:bold;padding:14px 34px;border-radius:10px;">شوف البادج في صفحتك</a>
             <p style="color:#94a3b8;font-size:12px;line-height:1.7;margin:30px 0 0;">البادج مرفق في الإيميل ده، تقدر تحمّله على جهازك.<br />لو عندك أي سؤال، رد على الإيميل ده.</p>

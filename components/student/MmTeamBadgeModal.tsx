@@ -57,7 +57,7 @@ export default function MmTeamBadgeModal({ enabled }: { enabled: boolean }) {
 
         <h2 className="mt-5 text-2xl font-black text-[#F7B548]">أهلًا بيك في MM Team 💛</h2>
         <p className="mt-3 text-sm font-bold leading-7 text-slate-200">
-          بقيت رسميًا عضو في فريق صناع المسار. البادج ده ظاهر في صفحتك، ومتاح لك أسعار المدربين في اشتراكات الكورسات.
+          بقيت رسميًا عضو في فريق صناع المسار. البادج ده ظاهر في صفحتك، ومتاح لك خصم فريق Masar Makers عند اشتراكك في رحلاتنا التعليمية.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">

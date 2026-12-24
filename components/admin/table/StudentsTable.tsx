@@ -1478,7 +1478,10 @@ function AccountTypeCell({ student }: { student: StudentRow }) {
   const save = async (next: AccountType) => {
     if (next === value) return;
     const ok = window.confirm(
-      `تغيير نوع حساب «${student.studentName}» من «${ACCOUNT_TYPE_LABEL[value]}» إلى «${ACCOUNT_TYPE_LABEL[next]}»؟`,
+      next === "mm_team"
+        ? // تأكيد خاص: التحويل لـ MM Team بيبعت إيميل ترحيب وإشعار للطالب فورًا (منى 24/12/2026).
+          `⚠️ تحويل «${student.studentName}» إلى MM Team؟\n${student.studentEmail || ""}\n\nأول ما توافقي، هيتبعتله فورًا:\n• إيميل ترحيب بانضمامه لفريق Masar Makers\n• إشعار على المنصة ببادج MM Team\n\nاتأكدي إنه الشخص الصح قبل الموافقة.`
+        : `تغيير نوع حساب «${student.studentName}» من «${ACCOUNT_TYPE_LABEL[value]}» إلى «${ACCOUNT_TYPE_LABEL[next]}»؟`,
     );
     if (!ok) return;
     const previous = value;
@@ -1492,8 +1495,8 @@ function AccountTypeCell({ student }: { student: StudentRow }) {
       setMessage(result.message || "تعذر الحفظ");
       return;
     }
-    setMessage("تم الحفظ");
-    window.setTimeout(() => setMessage(null), 2000);
+    setMessage(next === "mm_team" ? result.message : "تم الحفظ");
+    window.setTimeout(() => setMessage(null), next === "mm_team" ? 6000 : 2000);
     router.refresh();
   };
 
