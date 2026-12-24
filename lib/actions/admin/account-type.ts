@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 
 import { requireAdmin } from "@/lib/auth/require-admin";
+import { sendMmTeamWelcomeEmail } from "@/lib/email/send-mm-team-welcome-email";
+import { createAdminClient } from "@/lib/supabase/server";
 import {
   EDITABLE_ACCOUNT_TYPES,
   isAdminRole,
@@ -36,7 +38,7 @@ export async function setStudentAccountType(
 
     const { data: profile, error: loadError } = await supabase
       .from("profiles")
-      .select("id,role")
+      .select("id,role,is_mm_team,email,full_name")
       .eq("id", userId)
       .maybeSingle();
 
@@ -84,6 +86,21 @@ export async function setStudentAccountType(
     revalidatePath("/admin/students");
     revalidatePath("/admin/dashboard");
 
+    // أول ما الحساب يتحوّل MM Team: إشعار على المنصة بيفتح البادج + إيميل ترحيب (منى 24/12/2026).
+    if (next === "mm_team" && profile.is_mm_team !== true) {
+      const welcomed = await welcomeMmTeamMember({
+        userId,
+        email: String(profile.email ?? ""),
+        fullName: String(profile.full_name ?? ""),
+      });
+      return {
+        success: true,
+        message: welcomed
+          ? "تم التحويل لـ MM Team، واتبعتله إيميل ترحيب وإشعار."
+          : "تم التحويل لـ MM Team، بس الترحيب ما اتبعتش كامل (راجعي الإيميل/الإشعار).",
+      };
+    }
+
     return { success: true, message: "تم تغيير نوع الحساب." };
   } catch (error) {
     return {
@@ -91,4 +108,53 @@ export async function setStudentAccountType(
       message: error instanceof Error ? error.message : "تعذر تغيير نوع الحساب.",
     };
   }
+}
+
+async function welcomeMmTeamMember({
+  userId,
+  email,
+  fullName,
+}: {
+  userId: string;
+  email: string;
+  fullName: string;
+}): Promise<boolean> {
+  const firstName = fullName.replace(/\s+/g, " ").trim().split(" ")[0] || "";
+  let ok = true;
+
+  try {
+    const db = createAdminClient();
+    const { data: note, error } = await db
+      .from("notifications")
+      .insert({
+        title: "💛 أهلًا بيك في MM Team",
+        body: `${firstName ? `مبروك يا ${firstName}! ` : "مبروك! "}بقيت رسميًا عضو في فريق صناع المسار. اضغط لعرض بادج MM Team.`,
+        type: "announcement",
+        action_url: "/dashboard?badge=mm-team",
+      })
+      .select("id")
+      .single();
+    if (error || !note) throw error ?? new Error("NOTIFICATION_NOT_CREATED");
+    const { error: recipientError } = await db
+      .from("notification_recipients")
+      .insert({ notification_id: note.id, user_id: userId });
+    if (recipientError) throw recipientError;
+  } catch (error) {
+    ok = false;
+    console.error("MM TEAM NOTIFICATION FAILED", error);
+  }
+
+  if (email) {
+    try {
+      const { error } = await sendMmTeamWelcomeEmail({ name: firstName, email });
+      if (error) throw error;
+    } catch (error) {
+      ok = false;
+      console.error("MM TEAM WELCOME EMAIL FAILED", error);
+    }
+  } else {
+    ok = false;
+  }
+
+  return ok;
 }
