@@ -10,7 +10,6 @@ const esc = (v: string) => v.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c] ?? c);
 
 export async function sendMmTeamWelcomeEmail({ name, email }: { name: string; email: string }) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://masarmakers.com";
-  const badgeUrl = `${appUrl}/images/badges/mm-team-email.png`;
   const buttonUrl = `${appUrl}/dashboard?badge=mm-team`;
   const hello = name ? `أهلًا بيك يا ${esc(name)} 💛` : "أهلًا بيك 💛";
 
@@ -18,7 +17,11 @@ export async function sendMmTeamWelcomeEmail({ name, email }: { name: string; em
     from: "Masar Makers Team <team@masarmakers.com>",
     to: email,
     replyTo: OWNER_EMAIL,
-    attachments: [{ filename: "MM-Team-Badge.png", path: `${appUrl}/images/badges/mm-team-full.png` }],
+    attachments: [
+      // البادج جوه الإيميل كصورة مدمجة (cid): بتظهر حتى لو Outlook/Hotmail قافل تحميل الصور الخارجية (منى 24/12/2026).
+      { filename: "mm-team-badge.png", path: `${appUrl}/images/badges/mm-team-email.png`, contentId: "mm-team-badge" },
+      { filename: "MM-Team-Badge.png", path: `${appUrl}/images/badges/mm-team-full.png` },
+    ],
     subject: "أهلًا بيك في MM Team 💛 | Masar Makers",
     html: `
       <div dir="rtl" style="margin:0;padding:0;background:#f4f6f9;font-family:Arial,Tahoma,sans-serif;">
@@ -28,7 +31,7 @@ export async function sendMmTeamWelcomeEmail({ name, email }: { name: string; em
             <p style="margin:8px 0 0;color:#F7B548;font-size:14px;">لا تتعلم كورس فقط... ابنِ مسيرتك المهنية</p>
           </div>
           <div style="background:#ffffff;padding:38px 30px;text-align:center;border:1px solid #e6e9ee;border-top:none;">
-            <img src="${badgeUrl}" alt="MM Team" width="220" style="display:block;margin:0 auto 20px;width:220px;height:auto;" />
+            <img src="cid:mm-team-badge" alt="MM Team" width="220" style="display:block;margin:0 auto 20px;width:220px;height:auto;" />
             <h2 style="color:#07152E;margin:0 0 16px;font-size:24px;">${hello}</h2>
             <p style="color:#475569;font-size:16px;line-height:1.9;margin:0 0 12px;">
               من النهارده إنت رسميًا عضو في
