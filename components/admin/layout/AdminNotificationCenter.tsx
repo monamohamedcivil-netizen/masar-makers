@@ -423,7 +423,8 @@ export default function AdminNotificationCenter() {
       </button>
 
       {open ? (
-        <div className="absolute left-0 top-[calc(100%+10px)] z-50 w-[min(390px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        // على الموبايل القائمة بعرض الشاشة تحت الهيدر بدل ما تطلع برة الشاشة (منى 25/12/2026).
+        <div className="fixed inset-x-3 top-[84px] z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:absolute sm:inset-x-auto sm:left-0 sm:top-[calc(100%+10px)] sm:w-[390px]">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <div>
               <p className="font-black text-[#07152E]">
@@ -448,7 +449,7 @@ export default function AdminNotificationCenter() {
             ) : null}
           </div>
 
-          <div className="max-h-[430px] overflow-y-auto">
+          <div className="max-h-[min(430px,calc(100dvh-180px))] overflow-y-auto">
             {loading ? (
               <p className="p-8 text-center text-sm font-bold text-slate-400">
                 جارٍ تحميل الإشعارات...
