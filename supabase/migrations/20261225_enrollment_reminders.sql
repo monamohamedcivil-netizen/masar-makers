@@ -30,9 +30,13 @@ create trigger trg_set_pending_since
   before insert or update of status on public.enrollments
   for each row execute function public.set_enrollment_pending_since();
 
--- الطلبات المستنية دلوقتي: التذكيرات بتبدأ من النهارده (أول تذكير بعد يومين).
+-- الطلبات المستنية دلوقتي (منى: «طبّق على كل اللي طلبوا قبل كده»):
+-- اللي عدّى على طلبه يومين أو أكتر ياخد أول تذكير في أول تشغيل، والباقي بعد يومين من طلبه.
 update public.enrollments
-   set pending_since = now(), pending_reminders_sent = 0
+   set pending_since = case when created_at <= now() - interval '2 days'
+                            then now() - interval '2 days'
+                            else created_at end,
+       pending_reminders_sent = 0
  where status = 'pending' and pending_since is null;
 
 -- كل ساعة: لو فيه تذكير مستحق، الموقع يبعته.

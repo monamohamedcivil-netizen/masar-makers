@@ -74,7 +74,27 @@ async function run() {
   let skipped = 0;
   let failed = 0;
 
-  for (const row of due.slice(0, 40)) {
+  // طالب عنده أكتر من طلب مستني: تذكير واحد بس عن أحدث طلب، والباقي بيتحسب معاه
+  // علشان ما يوصلوش كذا إيميل في نفس اليوم.
+  const newestByUser = new Map<string, PendingEnrollmentRow>();
+  for (const row of due) {
+    const current = newestByUser.get(row.user_id as string);
+    if (!current || Date.parse(String(row.pending_since)) > Date.parse(String(current.pending_since))) {
+      newestByUser.set(row.user_id as string, row);
+    }
+  }
+  for (const row of due) {
+    if (newestByUser.get(row.user_id as string)?.id === row.id) continue;
+    const previous = Number(row.pending_reminders_sent ?? 0);
+    await db
+      .from("enrollments")
+      .update({ pending_reminders_sent: previous + 1 })
+      .eq("id", row.id)
+      .eq("status", "pending")
+      .eq("pending_reminders_sent", previous);
+  }
+
+  for (const row of [...newestByUser.values()].slice(0, 40)) {
     const previous = Number(row.pending_reminders_sent ?? 0);
     const n = previous + 1;
 
