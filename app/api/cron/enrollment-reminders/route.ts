@@ -9,7 +9,7 @@ import {
   loadStudentInterests,
   type StudentInterest,
 } from "@/lib/enrollment/reminder-data";
-import { buildInterestWhatsappUrl, courseLine } from "@/lib/enrollment/whatsapp-message";
+import { buildInterestWhatsappUrl, courseLine, type InterestCourse } from "@/lib/enrollment/whatsapp-message";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +19,9 @@ export const maxDuration = 300;
  * تذكيرات «أكمل اشتراكك» (منى 25/12/2026). تستدعيه جدولة Supabase كل يوم الساعة 10 الصبح بتوقيت السعودية.
  *
  * - التذكيرات العادية: طلب «قيد المراجعة» بياخد 3 تذكيرات، بعد يومين و4 و6 أيام من يوم الطلب.
- * - طالب عنده أكتر من كورس: إيميل واحد وإشعار واحد فيهم أسماء كل الكورسات اللي كان مهتم بيها (من غير تواريخ).
- * - تذكير لمرة واحدة لكل اللي طلبوا قبل كده (حتى المرفوضين): بيتفعّل بصف في app_private_settings
+ * - طالب عنده أكتر من طلب: إيميل واحد وإشعار واحد فيهم أسماء الكورسات اللي لسه «قيد المراجعة» بس (من غير تواريخ).
+ * - تذكير لمرة واحدة يوم 26/12/2026 (قبل ما نظام التذكيرات يبدأ) لكل اللي طلبوا قبل كده، وفيه كمان الكورسات
+ *   اللي اترفضت/اتلغت. الحالة دي مش هتتكرر. بيتفعّل بصف في app_private_settings
  *   key = 'enrollment_reminder_blast_on'، value = التاريخ (YYYY-MM-DD). بعد الإرسال القيمة بتبقى done:<التاريخ>.
  * - زرار الإيميل بيفتح رسالة الواتساب مباشرة، والإشعار بيفتح /api/enrollment-whatsapp.
  *
@@ -42,17 +43,9 @@ function addDays(date: string, days: number) {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
-function coursesLabel(interest: StudentInterest) {
-  return interest.courses.length === 1 ? interest.courses[0].title : "رحلاتك اللي اخترتها";
-}
-
-function coursesList(interest: StudentInterest) {
-  return interest.courses.map((course) => `• ${courseLine(course)}`).join("\n");
-}
-
-function reminderText(kind: 1 | 2 | 3 | "blast", interest: StudentInterest) {
-  const label = coursesLabel(interest);
-  const list = coursesList(interest);
+function reminderText(kind: 1 | 2 | 3 | "blast", courses: InterestCourse[]) {
+  const label = courses.length === 1 ? courses[0].title : "رحلاتك اللي اخترتها";
+  const list = courses.map((course) => `• ${courseLine(course)}`).join("\n");
   if (kind === "blast") {
     return {
       title: "💛 لسه مهتم تبدأ رحلتك مع Masar Makers؟",
@@ -67,7 +60,7 @@ function reminderText(kind: 1 | 2 | 3 | "blast", interest: StudentInterest) {
   }
   if (kind === 2) {
     return {
-      title: `🚀 ${interest.courses.length === 1 ? `رحلة ${label}` : "رحلاتك"} مستنياك`,
+      title: `🚀 ${courses.length === 1 ? `رحلة ${label}` : "رحلاتك"} مستنياك`,
       body: `${list}\n\nلو عندك أي سؤال عن الرحلة أو طريقة الدفع، كلمنا على الواتساب وهنساعدك تكمّل اشتراكك.`,
     };
   }
@@ -80,15 +73,21 @@ function reminderText(kind: 1 | 2 | 3 | "blast", interest: StudentInterest) {
 async function sendReminder(
   db: DB,
   userId: string,
-  interest: StudentInterest,
+  courses: InterestCourse[],
   kind: 1 | 2 | 3 | "blast",
   profile: { full_name: string | null; email: string | null; country: string | null },
 ) {
-  const { title, body } = reminderText(kind, interest);
+  const { title, body } = reminderText(kind, courses);
 
   const { data: note, error: noteError } = await db
     .from("notifications")
-    .insert({ title, body, type: "announcement", action_url: "/api/enrollment-whatsapp" })
+    .insert({
+      title,
+      body,
+      type: "announcement",
+      // التذكير لمرة واحدة فيه كمان الكورسات المرفوضة، فالواتساب بتاعه بكل الكورسات.
+      action_url: kind === "blast" ? "/api/enrollment-whatsapp?all=1" : "/api/enrollment-whatsapp",
+    })
     .select("id")
     .single();
   if (noteError || !note) throw noteError ?? new Error("NOTIFICATION_NOT_CREATED");
@@ -100,7 +99,7 @@ async function sendReminder(
     studentName: String(profile.full_name ?? "").trim(),
     studentEmail: email,
     studentCountry: profile.country,
-    courses: interest.courses,
+    courses,
   });
   if (!email || !whatsappUrl) return;
 
@@ -155,7 +154,7 @@ async function run() {
         const profile = profiles.get(userId);
         if (!canReceiveReminders(profile) || interest.courses.length === 0) continue;
         try {
-          await sendReminder(db, userId, interest, "blast", profile!);
+          await sendReminder(db, userId, interest.courses, "blast", profile!);
           sent += 1;
         } catch (err) {
           failed += 1;
@@ -187,7 +186,7 @@ async function run() {
       if (!row.pending_since || sent >= REMINDER_DAYS.length) continue;
       if (addDays(riyadhDate(row.pending_since), REMINDER_DAYS[sent]) <= today) n = Math.max(n, sent + 1);
     }
-    if (n > 0) due.push({ userId, interest, n: n as 1 | 2 | 3 });
+    if (n > 0 && interest.pendingCourses.length > 0) due.push({ userId, interest, n: n as 1 | 2 | 3 });
   }
 
   const profiles = await loadReminderProfiles(db, due.map((item) => item.userId));
@@ -221,7 +220,7 @@ async function run() {
     }
 
     try {
-      await sendReminder(db, userId, interest, n, profile!);
+      await sendReminder(db, userId, interest.pendingCourses, n, profile!);
       sent += 1;
     } catch (err) {
       failed += 1;

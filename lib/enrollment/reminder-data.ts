@@ -27,7 +27,10 @@ export type InterestRow = {
 
 export type StudentInterest = {
   userId: string;
+  /** كل الكورسات اللي طلبها (مستني + مرفوض/ملغي): للتذكير لمرة واحدة بس. */
   courses: InterestCourse[];
+  /** الكورسات اللي طلبها لسه «قيد المراجعة»: التذكيرات العادية. */
+  pendingCourses: InterestCourse[];
   pendingRows: InterestRow[];
 };
 
@@ -58,15 +61,17 @@ export async function loadStudentInterests(db: DB, userIds?: string[]): Promise<
     .sort((a, b) => Date.parse(String(b.created_at)) - Date.parse(String(a.created_at)));
 
   for (const row of sorted) {
-    const entry = byUser.get(row.user_id) ?? { userId: row.user_id, courses: [], pendingRows: [] };
-    if (!entry.courses.some((course) => course.courseId === row.course_id)) {
-      entry.courses.push({
-        courseId: row.course_id,
-        title: String(row.station_title || row.course_title || "الكورس").trim(),
-        journeyType: row.journey_type,
-      });
+    const entry = byUser.get(row.user_id) ?? { userId: row.user_id, courses: [], pendingCourses: [], pendingRows: [] };
+    const course = {
+      courseId: row.course_id,
+      title: String(row.station_title || row.course_title || "الكورس").trim(),
+      journeyType: row.journey_type,
+    };
+    if (!entry.courses.some((c) => c.courseId === row.course_id)) entry.courses.push(course);
+    if (row.status === "pending") {
+      entry.pendingRows.push(row);
+      if (!entry.pendingCourses.some((c) => c.courseId === row.course_id)) entry.pendingCourses.push(course);
     }
-    if (row.status === "pending") entry.pendingRows.push(row);
     byUser.set(row.user_id, entry);
   }
 

@@ -25,7 +25,9 @@ export async function GET(request: NextRequest) {
 
   const db = createAdminClient();
   const interest = (await loadStudentInterests(db, [user.id])).get(user.id);
-  if (!interest || interest.courses.length === 0) return NextResponse.redirect(back);
+  // العادي: الكورسات اللي لسه «قيد المراجعة» بس. ?all=1 (التذكير لمرة واحدة): كمان المرفوضة.
+  const courses = request.nextUrl.searchParams.get("all") === "1" ? interest?.courses : interest?.pendingCourses;
+  if (!courses || courses.length === 0) return NextResponse.redirect(back);
 
   const { data: profile } = await db
     .from("profiles")
@@ -39,7 +41,7 @@ export async function GET(request: NextRequest) {
     studentName: String(p?.full_name ?? "").trim(),
     studentEmail: String(p?.email ?? user.email ?? "").trim(),
     studentCountry: p?.country ?? null,
-    courses: interest.courses,
+    courses,
   });
 
   return NextResponse.redirect(url ?? back.toString());
