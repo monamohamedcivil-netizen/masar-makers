@@ -44,7 +44,8 @@ function addDays(date: string, days: number) {
 }
 
 function reminderText(kind: 1 | 2 | 3 | "blast", courses: InterestCourse[]) {
-  const label = courses.length === 1 ? courses[0].title : "رحلاتك اللي اخترتها";
+  const single = courses.length === 1;
+  const label = single ? courses[0].title : "الرحلات اللي اخترتها";
   const list = courses.map((course) => `• ${courseLine(course)}`).join("\n");
   if (kind === "blast") {
     return {
@@ -54,13 +55,13 @@ function reminderText(kind: 1 | 2 | 3 | "blast", courses: InterestCourse[]) {
   }
   if (kind === 1) {
     return {
-      title: `📌 اشتراكك في ${label} مستنيك`,
+      title: single ? `📌 اشتراكك في ${label} مستنيك` : "📌 الرحلات اللي اخترتها مستنياك",
       body: `فاضل خطوة واحدة وتبدأ رحلتك:\n${list}\n\nتواصل معانا على الواتساب لإتمام الاشتراك.`,
     };
   }
   if (kind === 2) {
     return {
-      title: `🚀 ${courses.length === 1 ? `رحلة ${label}` : "رحلاتك"} مستنياك`,
+      title: single ? `🚀 رحلة ${label} مستنياك` : "🚀 لسه مستنيينك تبدأ رحلتك",
       body: `${list}\n\nلو عندك أي سؤال عن الرحلة أو طريقة الدفع، كلمنا على الواتساب وهنساعدك تكمّل اشتراكك.`,
     };
   }
