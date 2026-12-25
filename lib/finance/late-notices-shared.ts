@@ -16,6 +16,30 @@ export interface LateNoticeRecord {
   current_due?: number | null;
   /** الغرامة المضافة حاليًا. */
   current_fine?: number | null;
+  /** installments (أقساط) أو single (دفعة واحدة). */
+  plan?: string | null;
+}
+
+/**
+ * سبب الغرامة الحالية بالعربي (منى 25/12/2026)، زي:
+ * «غرامة 400 جنيه: 20% من قيمة القسط المتأخر مع التنبيه الرابع، والكورس موقوف».
+ * الغرامة مش تراكمية: كل تنبيه بيستبدل الغرامة اللي قبله.
+ */
+export function lateFineExplanation(notice: LateNoticeRecord | null | undefined): string | null {
+  if (!notice) return null;
+  const fine = Number(notice.current_fine ?? 0);
+  if (!(fine > 0)) return null;
+  const cur = currencyWord(notice.currency);
+  const base = notice.plan === "installments" ? "من قيمة القسط المتأخر" : "من سعر الاشتراك";
+  const amount = `${fine.toLocaleString("en-US")} ${cur}`;
+  const suspended = notice.status === "suspended" ? "، والكورس موقوف لحد السداد" : "";
+  if (notice.stage <= 2) return `غرامة ${amount}: 5% ${base} مع التنبيه الثاني${suspended}.`;
+  if (notice.stage === 3) return `غرامة ${amount}: 10% ${base} مع التنبيه الثالث${suspended}.`;
+  const promoCancelled =
+    notice.plan !== "installments" && notice.promo_value > 0 && notice.promo_value >= notice.fine_3;
+  return promoCancelled
+    ? `غرامة ${amount}: إلغاء خصم العرض الترويجي مع التنبيه الرابع${suspended}.`
+    : `غرامة ${amount}: 20% ${base} مع التنبيه الرابع${suspended}.`;
 }
 
 export interface LateNoticeState {

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import {
   Award,
   Bell,
@@ -18,40 +19,50 @@ import AdminPageHeader from "@/components/admin/layout/AdminPageHeader";
 import PushToggle from "@/components/admin/whatsapp/PushToggle";
 import LateNoticeControl from "@/components/admin/finance/LateNoticeControl";
 import { getLateNoticeStates } from "@/lib/finance/late-notices";
+import { lateFineExplanation } from "@/lib/finance/late-notices-shared";
 import {
   getInternalAccountUserIds,
   getInternalPaymentMatcher,
 } from "@/lib/admin/internal-accounts";
 import { getSubscribedPeopleCount, percentOf } from "@/lib/finance/subscribed-people";
-import { getAdminDashboardStats } from "@/lib/queries/admin-dashboard";
+import { getAdminAttentionCounts, getAdminDashboardStats } from "@/lib/queries/admin-dashboard";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [stats, subscribedPeople] = await Promise.all([
-    getAdminDashboardStats(),
-    getSubscribedPeopleCount(),
-  ]);
+  // كل الاستعلامات المستقلة مع بعض بدل ورا بعض (سرعة لوحة التحكم، منى 25/12/2026).
   // طلبات خدمة العملاء من شات المنصة (تحويل لواتساب بسبب «خدمة العملاء» أو «عملة أخرى») آخر 7 أيام.
   const supportSince = new Date(Date.now() - 7 * 86400000).toISOString();
-  const { data: supportSessions } = await createAdminClient()
-    .from("web_chat_sessions")
-    .select("id,user_id")
-    .in("handoff_reason", ["support", "other_currency"])
-    .gte("handed_off_at", supportSince);
-  const internalUserIds = new Set(await getInternalAccountUserIds());
-
-  // متابعات الدفعات المعلّقة (من جدول المدفوعات).
   const todayIso = new Date().toISOString().slice(0, 10);
-  const { data: followupRows } = await createAdminClient()
-    .from("finance_payments")
-    .select("id,student_name,course_code,followup_date,followup_reason,user_id,email")
-    .eq("followup_done", false)
-    .not("followup_date", "is", null)
-    .order("followup_date", { ascending: true })
-    .limit(200);
-  const isInternalPayment = await getInternalPaymentMatcher();
+  const admin = createAdminClient();
+  const [
+    stats,
+    subscribedPeople,
+    { data: supportSessions },
+    internalUserIdList,
+    { data: followupRows },
+    isInternalPayment,
+  ] = await Promise.all([
+    getAdminDashboardStats(),
+    getSubscribedPeopleCount(),
+    admin
+      .from("web_chat_sessions")
+      .select("id,user_id")
+      .in("handoff_reason", ["support", "other_currency"])
+      .gte("handed_off_at", supportSince),
+    getInternalAccountUserIds(),
+    // متابعات الدفعات المعلّقة (من جدول المدفوعات).
+    admin
+      .from("finance_payments")
+      .select("id,student_name,course_code,followup_date,followup_reason,user_id,email")
+      .eq("followup_done", false)
+      .not("followup_date", "is", null)
+      .order("followup_date", { ascending: true })
+      .limit(200),
+    getInternalPaymentMatcher(),
+  ]);
+  const internalUserIds = new Set(internalUserIdList);
   const followups = ((followupRows ?? []) as Array<{
     user_id: string | null;
     email: string | null;
@@ -113,6 +124,21 @@ export default async function DashboardPage() {
                   {f.course_code ? ` (${f.course_code})` : ""} — موعد المتابعة{" "}
                   {f.followup_date}
                   {f.followup_reason ? ` — الملاحظة: ${f.followup_reason}` : ""}
+                  {(() => {
+                    // المبلغ المستحق بعد الغرامات (منى 25/12/2026).
+                    const st = lateNotices[f.id];
+                    const n = st?.notice;
+                    const due = n ? Number(n.current_due ?? n.due_amount) : st?.defaults.dueAmount ?? null;
+                    if (due == null || !(due > 0)) return null;
+                    const currency = n?.currency ?? st?.defaults.currency ?? "EGP";
+                    const fineNote = lateFineExplanation(n);
+                    return (
+                      <span className="mt-1 block font-black text-red-800">
+                        المستحق: {due.toLocaleString("en-US")} {currency}
+                        {fineNote ? <span className="mr-1 text-xs font-bold text-red-600">({fineNote})</span> : null}
+                      </span>
+                    );
+                  })()}
                 </span>
                 <LateNoticeControl paymentId={f.id} state={lateNotices[f.id]} compact />
               </li>
@@ -205,32 +231,18 @@ export default async function DashboardPage() {
             tone="amber"
           />
 
-          <AttentionCard
-            href="/admin/students/certificates"
-            title="شهادات"
-            value={stats.pendingCertificates}
-            subtitle="مستحقة للإصدار"
-            icon={Award}
-            tone="blue"
-          />
-
-          <AttentionCard
-            href="/admin/students/projects"
-            title="مشاريع"
-            value={stats.pendingProjects}
-            subtitle="بانتظار المراجعة"
-            icon={FileImage}
-            tone="emerald"
-          />
-
-          <AttentionCard
-            href="/admin/students/surveys"
-            title="استبيانات"
-            value={stats.surveysReceived}
-            subtitle="إجمالي التقييمات المستلمة"
-            icon={Star}
-            tone="gold"
-          />
+          {/* أرقام تقيلة في الحساب: بتظهر بعد باقي الصفحة علشان اللوحة تفتح أسرع. */}
+          <Suspense
+            fallback={
+              <>
+                <AttentionCardSkeleton title="شهادات" />
+                <AttentionCardSkeleton title="مشاريع" />
+                <AttentionCardSkeleton title="استبيانات" />
+              </>
+            }
+          >
+            <HeavyAttentionCards />
+          </Suspense>
         </div>
       </section>
 
@@ -426,6 +438,53 @@ function StatusCard({
       <p className="mt-3 text-sm font-bold">
         {label}
       </p>
+    </div>
+  );
+}
+async function HeavyAttentionCards() {
+  const counts = await getAdminAttentionCounts().catch(() => ({
+    pendingCertificates: 0,
+    pendingProjects: 0,
+    surveysReceived: 0,
+  }));
+  return (
+    <>
+      <AttentionCard
+        href="/admin/students/certificates"
+        title="شهادات"
+        value={counts.pendingCertificates}
+        subtitle="مستحقة للإصدار"
+        icon={Award}
+        tone="blue"
+      />
+
+      <AttentionCard
+        href="/admin/students/projects"
+        title="مشاريع"
+        value={counts.pendingProjects}
+        subtitle="بانتظار المراجعة"
+        icon={FileImage}
+        tone="emerald"
+      />
+
+      <AttentionCard
+        href="/admin/students/surveys"
+        title="استبيانات"
+        value={counts.surveysReceived}
+        subtitle="إجمالي التقييمات المستلمة"
+        icon={Star}
+        tone="gold"
+      />
+    </>
+  );
+}
+
+function AttentionCardSkeleton({ title }: { title: string }) {
+  return (
+    <div className="animate-pulse rounded-3xl border border-slate-200 bg-slate-50 p-5">
+      <p className="text-sm font-black text-slate-400">{title}</p>
+      <div className="mt-3 h-8 w-12 rounded-lg bg-slate-200" />
+      <div className="mt-2 h-3 w-24 rounded bg-slate-200" />
     </div>
   );
 }

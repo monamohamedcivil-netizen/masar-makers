@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { createAdminClient } from "@/lib/supabase/server";
 
 /*
@@ -23,7 +25,8 @@ export const INTERNAL_ACCOUNT_EMAILS: readonly string[] = [
 export type InternalAccounts = { ids: string[]; emails: string[] };
 
 /** المستبعَدون من الإحصائيات: فريق MM + الأدمن + السوبر أدمن (معرّفات وإيميلات بأحرف صغيرة). */
-export async function getInternalAccounts(): Promise<InternalAccounts> {
+// cache: بيتحسب مرة واحدة في كل طلب صفحة بدل 4-5 مرات (سرعة لوحة التحكم، منى 25/12/2026).
+export const getInternalAccounts = cache(async function getInternalAccounts(): Promise<InternalAccounts> {
   const admin = createAdminClient();
 
   const { data, error } = await admin
@@ -61,7 +64,7 @@ export async function getInternalAccounts(): Promise<InternalAccounts> {
       ]),
     ],
   };
-}
+});
 
 /** معرّفات (user_id) الحسابات الداخلية، للاستبعاد من الإحصائيات فقط. */
 export async function getInternalAccountUserIds(): Promise<string[]> {
