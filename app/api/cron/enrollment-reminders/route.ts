@@ -49,7 +49,7 @@ function reminderText(kind: 1 | 2 | 3 | "blast", courses: InterestCourse[]) {
   if (kind === "blast") {
     return {
       title: "💛 لسه مهتم تبدأ رحلتك مع Masar Makers؟",
-      body: `كنت مهتم بـ:\n${list}\n\nلو لسه حابب تبدأ، كلمنا على الواتساب ونكمّل الاشتراك سوا. ولو عندك أي سؤال عن الرحلة أو طريقة الدفع، إحنا موجودين.`,
+      body: `كنت مهتم بـ:\n${list}\n\nلو لسه حابب تبدأ، كلمنا على الواتساب ونكمّل إجراءات الاشتراك سوا.\nولو عندك أي سؤال عن الرحلة أو طريقة الدفع، إحنا موجودين نساعدك في أي استفسار.`,
     };
   }
   if (kind === 1) {
@@ -114,7 +114,7 @@ async function sendReminder(
         type: "course",
         title,
         description: body,
-        buttonText: "إتمام الاشتراك على الواتساب",
+        buttonText: kind === "blast" ? "تواصل معنا (لإتمام الاشتراك أو لأي استفسار)" : "إتمام الاشتراك على الواتساب",
         href: whatsappUrl,
       },
       firstName,
