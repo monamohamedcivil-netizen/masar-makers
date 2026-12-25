@@ -483,6 +483,12 @@ export default function NotificationCenter() {
       return;
     }
 
+    // روابط برة صفحات المنصة (زي تذكير «أكمل اشتراكك» اللي بيحوّل للواتساب): تنقّل كامل مش router.push.
+    if (notification.actionUrl && /^(https?:\/\/|\/api\/)/i.test(notification.actionUrl)) {
+      window.location.assign(notification.actionUrl);
+      return;
+    }
+
     if (notification.actionUrl) {
       /*
        * Do not refresh immediately after navigation.
