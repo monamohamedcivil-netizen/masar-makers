@@ -4,183 +4,239 @@ import { buildAnnouncementEmailHtml } from "@/lib/email/announcement-email";
 import { resend } from "@/lib/email/resend";
 import { OWNER_EMAIL } from "@/lib/email/senders";
 import {
-  PENDING_ENROLLMENT_COLUMNS,
-  whatsappUrlForEnrollment,
-  type PendingEnrollmentRow,
+  canReceiveReminders,
+  loadReminderProfiles,
+  loadStudentInterests,
+  type StudentInterest,
 } from "@/lib/enrollment/reminder-data";
+import { buildInterestWhatsappUrl, courseLine, type InterestCourse } from "@/lib/enrollment/whatsapp-message";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 /*
- * تذكيرات «أكمل اشتراكك» (منى 25/12/2026):
- * أي طالب طلب اشتراك ولسه طلبه «قيد المراجعة» بيوصله 3 تذكيرات: بعد يومين و4 و6 أيام من الطلب.
- * كل تذكير = إشعار على المنصة + إيميل، والزرار في الاتنين بيفتح رسالة الواتساب الجاهزة.
- * أول ما الطلب يتفعّل أو يترفض، التذكيرات بتقف.
+ * تذكيرات «أكمل اشتراكك» (منى 25/12/2026). تستدعيه جدولة Supabase كل يوم الساعة 10 الصبح بتوقيت السعودية.
  *
- * تستدعيه جدولة Supabase (enrollment_reminders_tick) كل ساعة لما يكون فيه تذكير مستحق.
- * لا يحتاج سرًّا ولا يقبل مدخلات: بيشتغل بس على الطلبات المستحقة في قاعدة البيانات،
- * وكل تذكير بيتحجز (pending_reminders_sent) قبل الإرسال فمفيش تكرار.
+ * - التذكيرات العادية: طلب «قيد المراجعة» بياخد 3 تذكيرات، بعد يومين و4 و6 أيام من يوم الطلب.
+ * - طالب عنده أكتر من طلب: إيميل واحد وإشعار واحد فيهم أسماء الكورسات اللي لسه «قيد المراجعة» بس (من غير تواريخ).
+ * - تذكير لمرة واحدة يوم 26/12/2026 (قبل ما نظام التذكيرات يبدأ) لكل اللي طلبوا قبل كده، وفيه كمان الكورسات
+ *   اللي اترفضت/اتلغت. الحالة دي مش هتتكرر. بيتفعّل بصف في app_private_settings
+ *   key = 'enrollment_reminder_blast_on'، value = التاريخ (YYYY-MM-DD). بعد الإرسال القيمة بتبقى done:<التاريخ>.
+ * - زرار الإيميل بيفتح رسالة الواتساب مباشرة، والإشعار بيفتح /api/enrollment-whatsapp.
+ *
+ * لا يحتاج سرًّا ولا يقبل مدخلات: بيشتغل بس على المستحق في قاعدة البيانات، وكل حاجة بتتحجز قبل الإرسال.
  */
 const REMINDER_DAYS = [2, 4, 6];
-const FREE_TYPES = new Set(["free", "free_session", "free-session", "free_journey", "free-journey"]);
+const BLAST_KEY = "enrollment_reminder_blast_on";
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-function reminderText(n: number, course: string) {
-  if (n === 1) {
+type DB = ReturnType<typeof createAdminClient>;
+
+/** تاريخ اليوم بتوقيت السعودية (YYYY-MM-DD). */
+function riyadhDate(value: number | string) {
+  const time = typeof value === "number" ? value : Date.parse(value);
+  return new Date(time + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function addDays(date: string, days: number) {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+function reminderText(kind: 1 | 2 | 3 | "blast", courses: InterestCourse[]) {
+  const single = courses.length === 1;
+  const label = single ? courses[0].title : "الرحلات اللي اخترتها";
+  const list = courses.map((course) => `• ${courseLine(course)}`).join("\n");
+  if (kind === "blast") {
     return {
-      title: `📌 اشتراكك في ${course} مستنيك`,
-      body: "طلبك اتسجل، وفاضل خطوة واحدة: تواصل معانا على الواتساب لإتمام الاشتراك وتبدأ رحلتك.",
+      title: "💛 لسه مهتم تبدأ رحلتك مع Masar Makers؟",
+      body: `كنت مهتم بـ:\n${list}\n\nلو لسه حابب تبدأ، كلمنا على الواتساب ونكمّل إجراءات الاشتراك سوا.\nولو عندك أي سؤال عن الرحلة أو طريقة الدفع، إحنا موجودين نساعدك في أي استفسار.`,
     };
   }
-  if (n === 2) {
+  if (kind === 1) {
     return {
-      title: `🚀 رحلة ${course} مستنياك`,
-      body: "لو عندك أي سؤال عن الرحلة أو طريقة الدفع، كلمنا على الواتساب وهنساعدك تكمّل اشتراكك.",
+      title: single ? `📌 اشتراكك في ${label} مستنيك` : "📌 الرحلات اللي اخترتها مستنياك",
+      body: `فاضل خطوة واحدة وتبدأ رحلتك:\n${list}\n\nتواصل معانا على الواتساب لإتمام الاشتراك.`,
+    };
+  }
+  if (kind === 2) {
+    return {
+      title: single ? `🚀 رحلة ${label} مستنياك` : "🚀 لسه مستنيينك تبدأ رحلتك",
+      body: `${list}\n\nلو عندك أي سؤال عن الرحلة أو طريقة الدفع، كلمنا على الواتساب وهنساعدك تكمّل اشتراكك.`,
     };
   }
   return {
-    title: `⏳ تذكير أخير: أكمل اشتراكك في ${course}`,
-    body: "ده آخر تذكير مننا. لو لسه مهتم بالرحلة، كلمنا على الواتساب ونكمّل الاشتراك سوا.",
+    title: `⏳ تذكير أخير: أكمل اشتراكك في ${label}`,
+    body: `${list}\n\nده آخر تذكير مننا. لو لسه مهتم، كلمنا على الواتساب ونكمّل الاشتراك سوا.`,
   };
+}
+
+async function sendReminder(
+  db: DB,
+  userId: string,
+  courses: InterestCourse[],
+  kind: 1 | 2 | 3 | "blast",
+  profile: { full_name: string | null; email: string | null; country: string | null },
+) {
+  const { title, body } = reminderText(kind, courses);
+
+  const { data: note, error: noteError } = await db
+    .from("notifications")
+    .insert({
+      title,
+      body,
+      type: "announcement",
+      // التذكير لمرة واحدة فيه كمان الكورسات المرفوضة، فالواتساب بتاعه بكل الكورسات.
+      action_url: kind === "blast" ? "/api/enrollment-whatsapp?all=1" : "/api/enrollment-whatsapp",
+    })
+    .select("id")
+    .single();
+  if (noteError || !note) throw noteError ?? new Error("NOTIFICATION_NOT_CREATED");
+  await db.from("notification_recipients").insert({ notification_id: note.id, user_id: userId });
+
+  const email = String(profile.email ?? "").trim();
+  const whatsappUrl = buildInterestWhatsappUrl({
+    number: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.trim() || "",
+    studentName: String(profile.full_name ?? "").trim(),
+    studentEmail: email,
+    studentCountry: profile.country,
+    courses,
+  });
+  if (!email || !whatsappUrl) return;
+
+  const firstName = String(profile.full_name ?? "").replace(/\s+/g, " ").trim().split(" ")[0] || "";
+  const result = await resend.emails.send({
+    from: "Masar Makers <team@masarmakers.com>",
+    to: email,
+    replyTo: OWNER_EMAIL,
+    subject: `${title} | Masar Makers`,
+    html: buildAnnouncementEmailHtml(
+      {
+        type: "course",
+        title,
+        description: body,
+        buttonText: kind === "blast" ? "تواصل معنا (لإتمام الاشتراك أو لأي استفسار)" : "إتمام الاشتراك على الواتساب",
+        href: whatsappUrl,
+      },
+      firstName,
+    ),
+  });
+  if (result && "error" in result && result.error) {
+    throw new Error(String(result.error.message ?? result.error));
+  }
+  // حد Resend: طلبين في الثانية.
+  await new Promise((resolve) => setTimeout(resolve, 600));
 }
 
 async function run() {
   const db = createAdminClient();
   const now = Date.now();
+  const today = riyadhDate(now);
 
-  const { data, error } = await db
-    .from("enrollments")
-    .select(PENDING_ENROLLMENT_COLUMNS)
-    .eq("status", "pending")
-    .not("pending_since", "is", null)
-    .lt("pending_reminders_sent", REMINDER_DAYS.length)
-    .order("pending_since", { ascending: true })
-    .limit(200);
+  const interests = await loadStudentInterests(db);
 
-  if (error) {
-    console.error("ENROLLMENT REMINDERS LOAD ERROR:", error.message);
-    return NextResponse.json({ ok: false }, { status: 500 });
+  // ── التذكير لمرة واحدة لكل اللي طلبوا قبل كده ──
+  const { data: blastRow } = await db.from("app_private_settings").select("value").eq("key", BLAST_KEY).maybeSingle();
+  const blastToday = String((blastRow as { value?: string } | null)?.value ?? "") === today;
+  if (blastToday) {
+    const { data: claimed } = await db
+      .from("app_private_settings")
+      .update({ value: `done:${today}`, updated_at: new Date().toISOString() })
+      .eq("key", BLAST_KEY)
+      .eq("value", today)
+      .select("key")
+      .maybeSingle();
+    if (claimed) {
+      const userIds = [...interests.keys()];
+      const profiles = await loadReminderProfiles(db, userIds);
+      let sent = 0;
+      let failed = 0;
+      for (const [userId, interest] of interests) {
+        const profile = profiles.get(userId);
+        if (!canReceiveReminders(profile) || interest.courses.length === 0) continue;
+        try {
+          await sendReminder(db, userId, interest.courses, "blast", profile!);
+          sent += 1;
+        } catch (err) {
+          failed += 1;
+          console.error("ENROLLMENT BLAST ERROR:", userId, err instanceof Error ? err.message : String(err));
+        }
+        // الطلبات المستنية: التذكير ده بيتحسب أول تذكير، والتاني بعد يومين.
+        for (const row of interest.pendingRows) {
+          await db
+            .from("enrollments")
+            .update({ pending_since: new Date(now - 2 * DAY_MS).toISOString(), pending_reminders_sent: 1 })
+            .eq("id", row.id)
+            .eq("status", "pending");
+        }
+      }
+      await db
+        .from("app_private_settings")
+        .update({ value: `done:${today}:sent=${sent}:failed=${failed}`, updated_at: new Date().toISOString() })
+        .eq("key", BLAST_KEY);
+      return NextResponse.json({ ok: true, blast: true, sent, failed });
+    }
   }
 
-  const due = ((data ?? []) as PendingEnrollmentRow[]).filter((row) => {
-    if (!row.user_id || FREE_TYPES.has(String(row.journey_type ?? "").toLowerCase())) return false;
-    const sent = Number(row.pending_reminders_sent ?? 0);
-    const since = Date.parse(String(row.pending_since));
-    return Number.isFinite(since) && now >= since + REMINDER_DAYS[sent] * 24 * 60 * 60 * 1000;
-  });
+  // ── التذكيرات العادية (يومين / 4 / 6 من يوم الطلب) ──
+  const due: Array<{ userId: string; interest: StudentInterest; n: 1 | 2 | 3 }> = [];
+  for (const [userId, interest] of interests) {
+    let n = 0;
+    for (const row of interest.pendingRows) {
+      const sent = Number(row.pending_reminders_sent ?? 0);
+      if (!row.pending_since || sent >= REMINDER_DAYS.length) continue;
+      if (addDays(riyadhDate(row.pending_since), REMINDER_DAYS[sent]) <= today) n = Math.max(n, sent + 1);
+    }
+    if (n > 0 && interest.pendingCourses.length > 0) due.push({ userId, interest, n: n as 1 | 2 | 3 });
+  }
 
+  const profiles = await loadReminderProfiles(db, due.map((item) => item.userId));
   let sent = 0;
   let skipped = 0;
   let failed = 0;
 
-  // طالب عنده أكتر من طلب مستني: تذكير واحد بس عن أحدث طلب، والباقي بيتحسب معاه
-  // علشان ما يوصلوش كذا إيميل في نفس اليوم.
-  const newestByUser = new Map<string, PendingEnrollmentRow>();
-  for (const row of due) {
-    const current = newestByUser.get(row.user_id as string);
-    if (!current || Date.parse(String(row.pending_since)) > Date.parse(String(current.pending_since))) {
-      newestByUser.set(row.user_id as string, row);
+  for (const { userId, interest, n } of due) {
+    // نحجز: كل طلب مستحق عند الطالب بيتقدّم خطوة (علشان ما يتبعتش مرتين).
+    let claimedAny = false;
+    for (const row of interest.pendingRows) {
+      const previous = Number(row.pending_reminders_sent ?? 0);
+      if (!row.pending_since || previous >= REMINDER_DAYS.length) continue;
+      if (addDays(riyadhDate(row.pending_since), REMINDER_DAYS[previous]) > today) continue;
+      const { data: claimed } = await db
+        .from("enrollments")
+        .update({ pending_reminders_sent: previous + 1 })
+        .eq("id", row.id)
+        .eq("status", "pending")
+        .eq("pending_reminders_sent", previous)
+        .select("id")
+        .maybeSingle();
+      if (claimed) claimedAny = true;
     }
-  }
-  for (const row of due) {
-    if (newestByUser.get(row.user_id as string)?.id === row.id) continue;
-    const previous = Number(row.pending_reminders_sent ?? 0);
-    await db
-      .from("enrollments")
-      .update({ pending_reminders_sent: previous + 1 })
-      .eq("id", row.id)
-      .eq("status", "pending")
-      .eq("pending_reminders_sent", previous);
-  }
+    if (!claimedAny) continue;
 
-  for (const row of [...newestByUser.values()].slice(0, 40)) {
-    const previous = Number(row.pending_reminders_sent ?? 0);
-    const n = previous + 1;
-
-    // نحجز التذكير قبل الإرسال (لو جدولة تانية سبقتنا، الصف مش هيرجع).
-    const { data: claimed } = await db
-      .from("enrollments")
-      .update({ pending_reminders_sent: n })
-      .eq("id", row.id)
-      .eq("status", "pending")
-      .eq("pending_reminders_sent", previous)
-      .select("id")
-      .maybeSingle();
-    if (!claimed) continue;
-
-    const { data: profile } = await db
-      .from("profiles")
-      .select("full_name,email,country,role,is_internal,is_active")
-      .eq("id", row.user_id as string)
-      .maybeSingle();
-    const p = profile as {
-      full_name?: string | null;
-      email?: string | null;
-      country?: string | null;
-      role?: string | null;
-      is_internal?: boolean | null;
-      is_active?: boolean | null;
-    } | null;
-
-    // حسابات الفريق والأدمن والموقوفة ما بيوصلهاش تذكيرات.
-    if (!p || p.is_internal === true || p.is_active === false || ["admin", "super_admin"].includes(String(p.role ?? ""))) {
-      await db.from("enrollments").update({ pending_reminders_sent: REMINDER_DAYS.length }).eq("id", row.id);
+    const profile = profiles.get(userId);
+    if (!canReceiveReminders(profile)) {
       skipped += 1;
       continue;
     }
 
-    const course = String(row.station_title || row.course_title || "الكورس").trim();
-    const { title, body } = reminderText(n, course);
-    const whatsappUrl = await whatsappUrlForEnrollment(row, p.country ?? null);
-
     try {
-      const { data: note, error: noteError } = await db
-        .from("notifications")
-        .insert({
-          title,
-          body,
-          type: "announcement",
-          action_url: `/api/enrollment-whatsapp?e=${row.id}`,
-        })
-        .select("id")
-        .single();
-      if (noteError || !note) throw noteError ?? new Error("NOTIFICATION_NOT_CREATED");
-      await db.from("notification_recipients").insert({ notification_id: note.id, user_id: row.user_id });
-
-      const email = String(p.email || row.student_email || "").trim();
-      if (email && whatsappUrl) {
-        const firstName = String(p.full_name || row.student_name || "").replace(/\s+/g, " ").trim().split(" ")[0] || "";
-        const result = await resend.emails.send({
-          from: "Masar Makers <team@masarmakers.com>",
-          to: email,
-          replyTo: OWNER_EMAIL,
-          subject: `${title} | Masar Makers`,
-          html: buildAnnouncementEmailHtml(
-            {
-              type: "course",
-              title,
-              description: body,
-              buttonText: "إتمام الاشتراك على الواتساب",
-              href: whatsappUrl,
-            },
-            firstName,
-          ),
-        });
-        if (result && "error" in result && result.error) {
-          throw new Error(String(result.error.message ?? result.error));
-        }
-      }
+      await sendReminder(db, userId, interest.pendingCourses, n, profile!);
       sent += 1;
     } catch (err) {
       failed += 1;
-      console.error("ENROLLMENT REMINDER ERROR:", row.id, err instanceof Error ? err.message : String(err));
+      console.error("ENROLLMENT REMINDER ERROR:", userId, err instanceof Error ? err.message : String(err));
     }
   }
 
-  return NextResponse.json({ ok: true, due: due.length, sent, skipped, failed });
+  return NextResponse.json({ ok: true, blast: false, due: due.length, sent, skipped, failed });
 }
 
 export async function POST() {
-  return run();
+  try {
+    return await run();
+  } catch (err) {
+    console.error("ENROLLMENT REMINDERS ERROR:", err instanceof Error ? err.message : String(err));
+    return NextResponse.json({ ok: false }, { status: 500 });
+  }
 }
