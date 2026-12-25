@@ -304,7 +304,7 @@ function ProfessionalPanel({ station }: { station: ProfessionalStation }) {
               </Link>
             ) : (
               <Link href={`/course/${station.slug}`} className="rounded-xl px-5 py-2.5 text-sm font-black text-[#07152E]" style={{ background: theme.accent }}>
-                {pending ? "طلب الاشتراك قيد المراجعة — تفاصيل الرحلة" : "تفاصيل الرحلة والاشتراك"}
+                {pending ? "إتمام الاشتراك — تفاصيل الرحلة" : "تفاصيل الرحلة والاشتراك"}
               </Link>
             )}
             <Link href={`/course/${station.slug}`} className="text-sm font-black text-[#07152E] underline-offset-4 hover:underline">

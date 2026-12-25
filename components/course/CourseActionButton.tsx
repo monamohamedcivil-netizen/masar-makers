@@ -95,6 +95,8 @@ export default function CourseActionButton({
 
     const isReactivationRequest =
       currentStatus === "suspended";
+    // الطلب متسجل قبل كده: الضغط تاني بيفتح رسالة الواتساب من غير طلب جديد (منى 25/12/2026).
+    const isRepeatRequest = currentStatus === "pending";
 
     /*
      * Paid enrollment and reactivation requests go straight to a ready
@@ -171,7 +173,9 @@ export default function CourseActionButton({
       setSuccessMessage(
         isReactivationRequest
           ? "سيتم فتح واتساب لاستكمال الدفع وإعادة تفعيل الكورس."
-          : "تم تسجيل طلبك بنجاح، وسيتم فتح واتساب لاستكمال إجراءات التسجيل والدفع.",
+          : isRepeatRequest
+            ? "سيتم فتح واتساب لإتمام الاشتراك."
+            : "تم تسجيل طلبك بنجاح، وسيتم فتح واتساب لاستكمال إجراءات التسجيل والدفع."
       );
 
       const whatsapp = result.whatsapp;
@@ -293,20 +297,33 @@ export default function CourseActionButton({
     );
   }
 
+  /*
+   * طلب متسجل ولسه ما اتفعّلش: الزرار بيفضل شغال «إتمام الاشتراك» ويفتح رسالة الواتساب تاني،
+   * علشان لو الطالب فتح الواتساب وما بعتش الرسالة يقدر يرجع يكمّل (منى 25/12/2026).
+   */
   if (currentStatus === "pending") {
     return (
       <div className="w-full">
         <button
           type="button"
-          disabled
-          className="h-9 w-full cursor-not-allowed rounded-full bg-[#F7B548] px-4 text-[10px] font-black text-[#07152E] shadow-[0_5px_14px_rgba(247,181,72,0.18)] opacity-95"
+          onClick={mode === "enrollment" ? handleEnrollment : undefined}
+          disabled={mode !== "enrollment" || isPending}
+          className="h-9 w-full rounded-full bg-[#F7B548] px-4 text-[10px] font-black text-[#07152E] shadow-[0_5px_14px_rgba(247,181,72,0.18)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          طلب الاشتراك قيد المراجعة
+          {isPending ? "جاري فتح واتساب..." : "إتمام الاشتراك"}
         </button>
 
-        {successMessage && (
+        {successMessage ? (
           <p className="mt-2 text-center text-xs font-bold leading-5 text-emerald-700">
             {successMessage}
+          </p>
+        ) : errorMessage ? (
+          <p className="mt-2 text-center text-xs font-bold leading-5 text-red-600">
+            {errorMessage}
+          </p>
+        ) : (
+          <p className="mt-2 text-center text-[11px] font-bold leading-5 text-slate-500">
+            تواصل معنا على الواتساب لإتمام الاشتراك
           </p>
         )}
       </div>
