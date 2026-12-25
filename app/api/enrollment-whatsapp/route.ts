@@ -1,18 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { PENDING_ENROLLMENT_COLUMNS, whatsappUrlForEnrollment, type PendingEnrollmentRow } from "@/lib/enrollment/reminder-data";
-import { createClient } from "@/lib/supabase/server";
+import { loadStudentInterests } from "@/lib/enrollment/reminder-data";
+import { buildInterestWhatsappUrl } from "@/lib/enrollment/whatsapp-message";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
 /*
- * إشعار «أكمل اشتراكك» على المنصة بيفتح الرابط ده: بيتأكد إن الطلب بتاع الطالب نفسه
- * وبيحوّله لرسالة الواتساب الجاهزة (منى 25/12/2026).
+ * إشعارات «أكمل اشتراكك» بتفتح الرابط ده: بيجهّز رسالة واتساب فيها كل الكورسات
+ * اللي الطالب كان مهتم بيها ويحوّله لها (منى 25/12/2026).
  */
 export async function GET(request: NextRequest) {
-  const enrollmentId = request.nextUrl.searchParams.get("e")?.trim() ?? "";
   const back = new URL("/dashboard", request.url);
-  if (!/^[0-9a-f-]{36}$/i.test(enrollmentId)) return NextResponse.redirect(back);
 
   const supabase = await createClient();
   const {
@@ -24,16 +23,24 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(login);
   }
 
-  const { data } = await supabase
-    .from("enrollments")
-    .select(PENDING_ENROLLMENT_COLUMNS)
-    .eq("id", enrollmentId)
-    .eq("user_id", user.id)
+  const db = createAdminClient();
+  const interest = (await loadStudentInterests(db, [user.id])).get(user.id);
+  if (!interest || interest.courses.length === 0) return NextResponse.redirect(back);
+
+  const { data: profile } = await db
+    .from("profiles")
+    .select("full_name,email,country")
+    .eq("id", user.id)
     .maybeSingle();
+  const p = profile as { full_name?: string | null; email?: string | null; country?: string | null } | null;
 
-  const row = data as PendingEnrollmentRow | null;
-  if (!row || row.status !== "pending") return NextResponse.redirect(back);
+  const url = buildInterestWhatsappUrl({
+    number: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.trim() || "",
+    studentName: String(p?.full_name ?? "").trim(),
+    studentEmail: String(p?.email ?? user.email ?? "").trim(),
+    studentCountry: p?.country ?? null,
+    courses: interest.courses,
+  });
 
-  const url = await whatsappUrlForEnrollment(row);
   return NextResponse.redirect(url ?? back.toString());
 }

@@ -1,6 +1,6 @@
 /*
- * رسالة واتساب طلب الاشتراك (نفس نص زرار الاشتراك في صفحة الكورس)،
- * بنستخدمها كمان في تذكيرات «أكمل اشتراكك» (منى 25/12/2026).
+ * رسالة واتساب «إتمام الاشتراك» للتذكيرات (منى 25/12/2026):
+ * رسالة واحدة فيها كل الكورسات اللي الطالب كان مهتم بيها، من غير تواريخ.
  */
 
 const JOURNEY_LABELS: Record<string, string> = {
@@ -19,40 +19,35 @@ export function journeyLabelAr(journeyType: string | null | undefined) {
   return JOURNEY_LABELS[key] || key || "رحلة الاحتراف";
 }
 
-export function enrollmentRequestNumber(enrollmentId: string) {
-  return `MM-${enrollmentId.slice(0, 8).toUpperCase()}`;
+export type InterestCourse = { courseId: string; title: string; journeyType: string | null };
+
+export function courseLine(course: InterestCourse) {
+  return `${course.title} — ${journeyLabelAr(course.journeyType)}`;
 }
 
-export function buildEnrollmentWhatsappUrl(input: {
+export function buildInterestWhatsappUrl(input: {
   number: string;
-  enrollmentId: string;
   studentName: string;
   studentEmail: string;
   studentCountry?: string | null;
-  courseTitle: string;
-  journeyType: string | null;
-  itemTitle?: string | null;
+  courses: InterestCourse[];
 }): string | null {
   const number = input.number.replace(/[^\d]/g, "");
-  if (!number) return null;
+  if (!number || input.courses.length === 0) return null;
 
   const message = [
     "السلام عليكم،",
     "",
-    "أرغب في الاشتراك في منصة Masar Makers.",
+    "أرغب في استكمال الاشتراك في منصة Masar Makers.",
     "",
     `👤 الاسم: ${input.studentName}`,
     `📧 البريد الإلكتروني: ${input.studentEmail}`,
     `🌍 الدولة: ${input.studentCountry || "غير مضافة"}`,
-    `📚 الكورس: ${input.courseTitle}`,
-    `🛣️ الرحلة: ${journeyLabelAr(input.journeyType)}`,
-    input.itemTitle ? `📌 العنصر: ${input.itemTitle}` : "",
-    `🔖 رقم الطلب: ${enrollmentRequestNumber(input.enrollmentId)}`,
+    input.courses.length === 1 ? "📚 الكورس:" : "📚 الكورسات اللي مهتم بيها:",
+    ...input.courses.map((course) => `• ${courseLine(course)}`),
     "",
-    "تم إرسال طلب الاشتراك من المنصة، وأرغب في استكمال إجراءات الدفع.",
-  ]
-    .filter(Boolean)
-    .join("\n");
+    "أرغب في معرفة تفاصيل الدفع واستكمال الاشتراك.",
+  ].join("\n");
 
   return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
 }
