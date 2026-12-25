@@ -138,7 +138,7 @@ async function run() {
           subject: `${title} | Masar Makers`,
           html: buildAnnouncementEmailHtml(
             {
-              type: "alert",
+              type: "course",
               title,
               description: body,
               buttonText: "إتمام الاشتراك على الواتساب",
