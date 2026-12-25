@@ -40,7 +40,7 @@ export async function getLateNoticeStates(paymentIds: string[]): Promise<Record<
       userIds.length
         ? (async () => {
             const base =
-              "id,user_id,course_id,payment_ids,stage,status,next_at,started_at,due_amount,fine_1,fine_2,fine_3,promo_value,currency";
+              "id,user_id,course_id,payment_ids,stage,status,next_at,started_at,due_amount,fine_1,fine_2,fine_3,promo_value,currency,plan";
             const full = await admin
               .from("finance_late_notices")
               .select(`${base},current_due,current_fine`)
@@ -107,6 +107,10 @@ export async function getLateNoticeStates(paymentIds: string[]): Promise<Record<
               fine_3: num(notice.fine_3),
               promo_value: num(notice.promo_value),
               currency: notice.currency,
+              // المستحق بعد الغرامة كان بيتقري ومش بيتبعت للواجهة، فالجدول كان بيعرض القسط من غير الغرامة (منى 25/12/2026).
+              current_due: notice.current_due == null ? null : num(notice.current_due),
+              current_fine: notice.current_fine == null ? null : num(notice.current_fine),
+              plan: notice.plan ?? null,
             }
           : null,
       };

@@ -11,7 +11,7 @@ import CourseMonthMatrix from "./CourseMonthMatrix";
 import ExpenseMonthMatrix from "./ExpenseMonthMatrix";
 import FollowupDoneButton from "./FollowupDoneButton";
 import LateNoticeControl from "./LateNoticeControl";
-import type { LateNoticeState } from "@/lib/finance/late-notices-shared";
+import { lateFineExplanation, type LateNoticeState } from "@/lib/finance/late-notices-shared";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(n);
@@ -376,14 +376,15 @@ export default function ReportsDashboard({
           <p className="py-6 text-center text-sm text-slate-400">لا توجد متابعات معلّقة.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] text-right text-xs">
+            <table className="w-full min-w-[1060px] text-right text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-[11px] font-black text-slate-500">
                   <th className="p-2">الطالب</th>
                   <th className="p-2">الكورس</th>
                   <th className="p-2">الحالة</th>
                   <th className="p-2">المدفوع</th>
-                  <th className="p-2">المستحق الآن</th>
+                  <th className="p-2">المستحق</th>
+                  <th className="p-2">المستحق بعد الغرامات</th>
                   <th className="p-2">سبب المتابعة / ملاحظات</th>
                   <th className="p-2">موعد المتابعة</th>
                   <th className="p-2">إشعارات التأخير</th>
@@ -399,26 +400,42 @@ export default function ReportsDashboard({
                       <td className="p-2">{p.course_code ? courseName(p.course_code) : "—"}</td>
                       <td className="p-2">{PAYMENT_STATUS_LABELS[p.payment_status]}</td>
                       <td className="p-2">{fmt(p.amount_paid)} {p.currency}</td>
-                      <td className="p-2">
-                        {(() => {
-                          const st = lateNotices[p.id];
-                          const n = st?.notice;
-                          const due = n ? Number(n.current_due ?? n.due_amount) : st?.defaults.dueAmount ?? null;
-                          const fine = n ? Number(n.current_fine ?? 0) : 0;
-                          if (due == null) return "—";
-                          return (
-                            <div className="whitespace-nowrap">
-                              <span className={`font-black ${fine > 0 ? "text-red-700" : "text-[#07152E]"}`}>
-                                {fmt(due)} {n?.currency ?? st?.defaults.currency ?? p.currency}
-                              </span>
-                              {fine > 0 ? (
-                                <span className="block text-[10px] font-bold text-red-600">شامل غرامة {fmt(fine)}</span>
-                              ) : null}
-                            </div>
-                          );
-                        })()}
-                      </td>
+                      {(() => {
+                        // المستحق قبل وبعد الغرامة (منى 25/12/2026).
+                        const st = lateNotices[p.id];
+                        const n = st?.notice;
+                        const currency = n?.currency ?? st?.defaults.currency ?? p.currency;
+                        const base = n ? Number(n.due_amount) : st?.defaults.dueAmount ?? null;
+                        const fine = n ? Number(n.current_fine ?? 0) : 0;
+                        const after = n ? Number(n.current_due ?? n.due_amount + fine) : base;
+                        return (
+                          <>
+                            <td className="whitespace-nowrap p-2 font-bold text-[#07152E]">
+                              {base == null ? "—" : `${fmt(base)} ${currency}`}
+                            </td>
+                            <td className="whitespace-nowrap p-2">
+                              {after == null ? (
+                                "—"
+                              ) : (
+                                <>
+                                  <span className={`font-black ${fine > 0 ? "text-red-700" : "text-[#07152E]"}`}>
+                                    {fmt(after)} {currency}
+                                  </span>
+                                  {fine > 0 ? (
+                                    <span className="block text-[10px] font-bold text-red-600">غرامة {fmt(fine)}</span>
+                                  ) : null}
+                                </>
+                              )}
+                            </td>
+                          </>
+                        );
+                      })()}
                       <td className="max-w-[320px] whitespace-pre-line p-2 text-slate-600">
+                        {lateFineExplanation(lateNotices[p.id]?.notice) ? (
+                          <span className="mb-1 block rounded-lg bg-red-50 px-2 py-1 font-black text-red-700">
+                            {lateFineExplanation(lateNotices[p.id]?.notice)}
+                          </span>
+                        ) : null}
                         {[p.followup_reason, p.notes].filter(Boolean).join("\n") || "—"}
                       </td>
                       <td className="p-2">

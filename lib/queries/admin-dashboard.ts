@@ -23,10 +23,6 @@ export interface AdminDashboardStats {
   approvedRequests: number;
   rejectedRequests: number;
   suspendedRequests: number;
-
-  pendingCertificates: number;
-  pendingProjects: number;
-  surveysReceived: number;
 }
 
 async function requireAdmin() {
@@ -236,9 +232,6 @@ Promise<AdminDashboardStats> {
     rejectedRequests,
     suspendedRequests,
 
-    certificatesResult,
-    projectsResult,
-    surveysResult,
   ] = await Promise.all([
     countRows("student_registry", [], exclusion),
     countRows("courses"),
@@ -263,9 +256,6 @@ Promise<AdminDashboardStats> {
       exclusion,
     ),
 
-    getCertificatesDashboard(),
-    getProjectsDashboard(),
-    getSurveysDashboard(),
   ]);
 
   /*
@@ -274,6 +264,34 @@ Promise<AdminDashboardStats> {
    */
   const approvedRequests =
     activeEnrollments;
+
+  return {
+    students,
+    courses,
+    activeEnrollments,
+
+    pendingRequests,
+    approvedRequests,
+    rejectedRequests,
+    suspendedRequests,
+  };
+}
+
+/**
+ * أرقام «الشهادات المستحقة / المشاريع / الاستبيانات» في لوحة التحكم.
+ * حسابها تقيل (لوحات كاملة)، فاتفصلت علشان تتحمّل بعد باقي الصفحة (منى 25/12/2026).
+ */
+export async function getAdminAttentionCounts(): Promise<{
+  pendingCertificates: number;
+  pendingProjects: number;
+  surveysReceived: number;
+}> {
+  await requireAdmin();
+  const [certificatesResult, projectsResult, surveysResult] = await Promise.all([
+    getCertificatesDashboard(),
+    getProjectsDashboard(),
+    getSurveysDashboard(),
+  ]);
 
   const pendingCertificates =
     certificatesResult.success &&
@@ -296,15 +314,6 @@ Promise<AdminDashboardStats> {
       : 0;
 
   return {
-    students,
-    courses,
-    activeEnrollments,
-
-    pendingRequests,
-    approvedRequests,
-    rejectedRequests,
-    suspendedRequests,
-
     pendingCertificates,
     pendingProjects,
     surveysReceived,
