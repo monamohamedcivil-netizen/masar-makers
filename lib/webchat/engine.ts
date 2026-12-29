@@ -24,6 +24,9 @@ import { notifyWebChatAdmins } from "@/lib/webchat/notify";
 type AnyRow = Record<string, any>;
 
 export type Locale = "ar" | "en";
+/** ?ask= values that open the general ad welcome instead of a course. */
+const AD_WELCOME_HINTS = new Set(["welcome", "platform", "reviews"]);
+
 export type ChatButton = { id: string; label: string; kind?: "action" | "link" | "handoff" | "video"; url?: string; sameTab?: boolean };
 export type ChatMessage = {
   from: "bot" | "visitor";
@@ -386,6 +389,9 @@ export class WebChatEngine {
       return this.mainMenu(reply || (await this.entryText("contact")));
     }
 
+    // Ad link ?ask=welcome (no course): its own welcome + register / WhatsApp / explore (Mona 29/12/2026).
+    if (entryKey === "ad" && AD_WELCOME_HINTS.has(clean(context.courseHint).toLowerCase())) return this.adMenu();
+
     const course = context.courseHint ? await this.matchCourse(String(context.courseHint)) : null;
     const welcome = fill(await this.entryText(entryKey), {
       action: clean(context.actionLabel) || clean(context.courseHint) || this.t("طلبك", "your request"),
@@ -421,6 +427,53 @@ export class WebChatEngine {
   }
 
   /* ---------- screens ---------- */
+
+  /** Welcome for visitors coming from a general ad (?ask=welcome). */
+  async adMenu(): Promise<ChatMessage[]> {
+    const text = this.t(
+      "أهلًا بيك في Masar Makers 👋\nشفت آراء متدربينا… والدور عليك تبدأ رحلتك 🚀\n\nتحب نساعدك في إيه؟",
+      "Welcome to Masar Makers 👋\nYou've seen what our trainees say… now it's your turn 🚀\n\nHow can we help?",
+    );
+    const register: ChatButton = this.isMember
+      ? { id: "ad:courses", label: this.t("📝 تسجيل اشتراك", "📝 Subscribe to a course") }
+      : { id: "nav:register", label: this.t("📝 تسجيل اشتراك", "📝 Subscribe"), kind: "link", url: "/register", sameTab: true };
+    return [
+      {
+        from: "bot",
+        text,
+        buttons: [
+          register,
+          { id: "handoff:support", label: this.t("👩‍💼 خدمة العملاء (واتساب)", "👩‍💼 Customer service (WhatsApp)"), kind: "handoff" },
+          { id: "ad:explore", label: this.t("🛣️ استكشف المنصة", "🛣️ Explore the platform") },
+        ],
+      },
+    ];
+  }
+
+  /** The video of the main menu's «استكشف المنصة» answer. */
+  private async exploreVideo(): Promise<string> {
+    const menu = await this.menu("main_menu");
+    const items = menu ? await this.items(menu.id) : [];
+    const item = items.find((i) => i.action_type === "show_answer");
+    return item ? clean((await this.answer(item))?.video_url) : "";
+  }
+
+  /** «استكشف المنصة» from the ad welcome: courses / how to explore (video) / customer service. */
+  async adExplore(): Promise<ChatMessage[]> {
+    const video = await this.exploreVideo();
+    return [
+      {
+        from: "bot",
+        text: this.t("اختار اللي يناسبك 👇", "Pick what suits you 👇"),
+        buttons: [
+          { id: "courses", label: this.t("📚 الكورسات", "📚 Courses") },
+          ...(video ? [{ id: "ad:video", label: this.t("🎥 إزاي أستكشف المنصة؟", "🎥 How to explore the platform?"), kind: "video" as const, url: video }] : []),
+          { id: "handoff:support", label: this.t("👩‍💼 خدمة العملاء (واتساب)", "👩‍💼 Customer service (WhatsApp)"), kind: "handoff" },
+          { id: "ad:menu", label: this.t("↩️ رجوع", "↩️ Back") },
+        ],
+      },
+    ];
+  }
 
   async mainMenu(prefix = "", extra: ChatButton[] = [], autoVideo?: string): Promise<ChatMessage[]> {
     const menu = await this.menu("main_menu");
@@ -948,7 +1001,9 @@ export class WebChatEngine {
 
   async act(actionId: string): Promise<ChatMessage[]> {
     if (actionId === "main") return this.mainMenu();
-    if (actionId === "courses") return this.allCourses();
+    if (actionId === "courses" || actionId === "ad:courses") return this.allCourses();
+    if (actionId === "ad:explore") return this.adExplore();
+    if (actionId === "ad:menu") return this.adMenu();
     if (actionId.startsWith("course:")) return this.openCourse(actionId.slice(7));
     if (actionId === "handoff:subscribe") return this.subscribe();
     if (actionId === "handoff:support") return this.handoff("support");
