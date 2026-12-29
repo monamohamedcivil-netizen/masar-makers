@@ -1,5 +1,7 @@
 "use client";
 
+import { storedUtm, trackMeta } from "@/components/analytics/MetaPixel";
+
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import {
@@ -254,6 +256,7 @@ export default function RegisterPage() {
             specialty,
             terms_accepted: true,
             terms_version: "2026-08",
+            ...storedUtm(),
           },
         },
       });
@@ -283,6 +286,8 @@ export default function RegisterPage() {
         );
         return;
       }
+
+      trackMeta("CompleteRegistration", { content_name: "register", status: true });
 
       setSuccess(
         "تم إنشاء الحساب بنجاح. أرسلنا رسالة تأكيد إلى بريدك الإلكتروني. افتح الرسالة واضغط على رابط التأكيد."
