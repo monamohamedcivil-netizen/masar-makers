@@ -1,5 +1,6 @@
 import { liveSource, type PassportSource } from "./passport-source";
 import { createAdminClient } from "@/lib/supabase/server";
+import { MASAR_LEVELS } from "@/lib/levels/levels-shared";
 import {
   buildSharedJourneys,
   calculateSharedJourneyStatistics,
@@ -135,28 +136,12 @@ type ProgressRow = {
 
 type ImportedEnrollmentRow = EnrollmentRow;
 
-const LEVELS = [
-  {
-    name: "Explorer" as MasarLevel,
-    min: 0,
-    max: 499,
-  },
-  {
-    name: "Professional" as MasarLevel,
-    min: 500,
-    max: 1499,
-  },
-  {
-    name: "Expert" as MasarLevel,
-    min: 1500,
-    max: 2999,
-  },
-  {
-    name: "Mentor" as MasarLevel,
-    min: 3000,
-    max: Infinity,
-  },
-];
+// الحدود من المصدر الموحّد للمستويات (lib/levels/levels-shared.ts).
+const LEVELS = MASAR_LEVELS.map((level) => ({
+  name: level.name as MasarLevel,
+  min: level.min,
+  max: level.max,
+}));
 
 const ONE_DAY_TYPES = new Set([
   "workshop",

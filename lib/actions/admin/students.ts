@@ -1,6 +1,9 @@
 "use server";
 
+import { after } from "next/server";
 import { getMasarPassport } from "@/lib/dashboard/masar-passport";
+import { syncMasarLevels } from "@/lib/levels/level-messages";
+import type { MasarLevelName } from "@/lib/levels/levels-shared";
 import { createBulkPassportSource } from "@/lib/dashboard/passport-source";
 import { revalidatePath } from "next/cache";
 import {
@@ -42,6 +45,8 @@ export interface StudentSummary {
   surveysCount: number;
 
   totalPoints: number;
+  /** مستوى الاحتراف حسب النقاط (Explorer / Professional / Expert / Mentor). */
+  masarLevel: MasarLevelName;
   bonusPoints: number;
 lastBonusReason: string | null;
   rewardCourses: number;
@@ -668,7 +673,8 @@ for (const bonusRow of bonusPointRows) {
       surveysCount: 0,
 
       totalPoints: 0,
-      
+      masarLevel: "Explorer",
+
 
 bonusPoints:
   bonusPointsMap.get(userId) ?? 0,
@@ -864,6 +870,7 @@ lastRewardRedeemedAt: null,
    */
   const passportSource =
     await createBulkPassportSource();
+  const levelSynced = new Set<string>();
 
   await Promise.all(
     rows.map(async (student) => {
@@ -885,6 +892,10 @@ lastRewardRedeemedAt: null,
 
         student.totalPoints =
           passport.totalPoints;
+
+        student.masarLevel =
+          passport.currentLevel;
+        levelSynced.add(student.userId);
 
         student.rewardCourses =
           passport.rewardCourses;
@@ -926,6 +937,15 @@ student.lastRewardRedeemedAt =
         );
       }
     }),
+  );
+
+  // مستوى الاحتراف: يتسجل في حساب كل طالب (للنظرة العامة)، وأي ترقية جديدة بعد Explorer تتبعت تهنئتها.
+  // بيحصل بعد ما الصفحة تتبعت، فمش بيأخر جدول الطلاب (منى 31/12/2026).
+  const levelEntries = rows
+    .filter((student) => student.userId && levelSynced.has(student.userId))
+    .map((student) => ({ userId: student.userId, level: student.masarLevel, points: student.totalPoints }));
+  after(() =>
+    syncMasarLevels(levelEntries).catch((error) => console.error("SYNC LEVELS FAILED", error)),
   );
 
   return rows.sort((a, b) =>

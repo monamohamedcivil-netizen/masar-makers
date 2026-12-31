@@ -27,6 +27,7 @@ import {
 import { getSubscribedPeopleCount, percentOf } from "@/lib/finance/subscribed-people";
 import { getAdminAttentionCounts, getAdminDashboardStats } from "@/lib/queries/admin-dashboard";
 import { createAdminClient } from "@/lib/supabase/server";
+import { MASAR_LEVELS } from "@/lib/levels/levels-shared";
 
 export const dynamic = "force-dynamic";
 
@@ -191,6 +192,11 @@ export default async function DashboardPage() {
           tone="amber"
         />
       </section>
+
+      {/* عدد الطلاب في كل مستوى احتراف (منى 31/12/2026). */}
+      <Suspense fallback={null}>
+        <LevelsOverview />
+      </Suspense>
 
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="mb-6">
@@ -486,5 +492,51 @@ function AttentionCardSkeleton({ title }: { title: string }) {
       <div className="mt-3 h-8 w-12 rounded-lg bg-slate-200" />
       <div className="mt-2 h-3 w-24 rounded bg-slate-200" />
     </div>
+  );
+}
+
+/*
+ * عدد الطلاب في كل مستوى احتراف، وتحته النقاط المطلوبة للمستوى.
+ * المستوى متسجل في حساب كل طالب (profiles.masar_level)، فالإحصائية استعلام واحد خفيف.
+ * لو طلاب كتير وصلوا لأعلى مستوى ولسه فيه كورسات، نزود مستويات جديدة في lib/levels/levels-shared.ts.
+ */
+async function LevelsOverview() {
+  const { data } = await createAdminClient()
+    .from("profiles")
+    .select("masar_level,role,is_internal");
+  const rows = ((data ?? []) as Array<{ masar_level: string | null; role: string | null; is_internal: boolean | null }>).filter(
+    (row) => row.is_internal !== true && !["admin", "super_admin"].includes(String(row.role ?? "")),
+  );
+  const counts = new Map<string, number>();
+  let unknown = 0;
+  for (const row of rows) {
+    if (!row.masar_level) unknown += 1;
+    else counts.set(row.masar_level, (counts.get(row.masar_level) ?? 0) + 1);
+  }
+
+  return (
+    <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+      <h2 className="mb-5 text-lg font-black text-[#07152E]">الطلاب حسب مستوى الاحتراف</h2>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {MASAR_LEVELS.map((level) => (
+          <article key={level.name} className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={level.emailBadge} alt="" className="h-14 w-14 shrink-0 object-contain" loading="lazy" />
+            <div>
+              <p className="text-sm font-black text-[#07152E]">{level.name}</p>
+              <p className="mt-1 text-3xl font-black text-[#07152E]">{counts.get(level.name) ?? 0}</p>
+              <p className="mt-1 text-[11px] font-bold text-slate-500">
+                {Number.isFinite(level.max) ? `من ${level.min} إلى ${level.max} نقطة` : `${level.min} نقطة فأكثر`}
+              </p>
+            </div>
+          </article>
+        ))}
+      </div>
+      {unknown > 0 ? (
+        <p className="mt-3 text-xs font-bold text-slate-400">
+          {unknown} طالب لم يُحسب مستواه بعد (يتحدّث تلقائيًا عند فتح صفحتهم أو جدول الطلاب).
+        </p>
+      ) : null}
+    </section>
   );
 }

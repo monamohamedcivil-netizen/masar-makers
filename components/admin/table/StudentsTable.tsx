@@ -1,5 +1,6 @@
 "use client";
 
+import { levelInfo } from "@/lib/levels/levels-shared";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -79,6 +80,7 @@ lastRewardCourseTitle: string | null;
 
 lastRewardRedeemedAt: string | null;
   totalPoints: number;
+  masarLevel: string;
 
 bonusPoints: number;
 lastBonusReason: string | null;
@@ -654,6 +656,7 @@ useEffect(() => {
             <TableHead>المشاريع</TableHead>
             <TableHead>الاستبيانات</TableHead>
             <TableHead>النقاط</TableHead>
+            <TableHead>المستوى</TableHead>
             <TableHead>إضافة نقاط</TableHead>
 <TableHead>سبب النقاط</TableHead>
             <TableHead>إجمالي فرص السحب</TableHead>
@@ -809,6 +812,14 @@ useEffect(() => {
               <td className="px-4 py-4 text-center">
                 <span className="inline-flex min-w-[76px] items-center justify-center rounded-xl bg-[#FFF5DD] px-3 py-2 text-sm font-black text-[#C88712]">
                   {student.totalPoints}
+                </span>
+              </td>
+
+              <td className="px-4 py-4 text-center">
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#07152E] px-2.5 py-1.5 text-xs font-black text-[#F7B548]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={levelInfo(student.masarLevel).emailBadge} alt="" className="h-6 w-6 object-contain" loading="lazy" />
+                  {student.masarLevel}
                 </span>
               </td>
 <BonusPointsCells
