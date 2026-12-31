@@ -18,6 +18,7 @@ import GlobalLocaleTranslator from "@/components/i18n/GlobalLocaleTranslator";
 import MonthlyDrawOverlay from "@/components/monthly-draw/MonthlyDrawOverlay";
 import WebChatWidget from "@/components/webchat/WebChatWidget";
 import MetaPixel from "@/components/analytics/MetaPixel";
+import InstallAppPrompt from "@/components/pwa/InstallAppPrompt";
 
 import {
   createClient,
@@ -196,6 +197,11 @@ export default function RootClientShell({
 
       {showMonthlyDraw ? (
         <MonthlyDrawOverlay />
+      ) : null}
+
+      {/* «ثبّت التطبيق» على الموبايل: مش في لوحة التحكم ولا صفحات الهبوط ولا الشهادات. */}
+      {!isLandingRoute && !pathname.startsWith("/admin") && !isCleanCertificateRoute(pathname) ? (
+        <InstallAppPrompt />
       ) : null}
 
       <MetaPixel />
