@@ -87,6 +87,9 @@ function toTableRow(
 
     totalPoints:
       student.totalPoints,
+
+    masarLevel:
+      student.masarLevel,
 bonusPoints:
   student.bonusPoints,
 
