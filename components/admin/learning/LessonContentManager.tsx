@@ -1,8 +1,12 @@
 "use client";
 
 import {
+  ArrowDown,
+  ArrowUp,
   BookOpen,
   ChevronDown,
+  ChevronsDown,
+  ChevronsUp,
   ChevronLeft,
   Eye,
   FileArchive,
@@ -1150,6 +1154,37 @@ export default function LessonContentManager({
     );
   }
 
+  /*
+   * ترتيب المحاضرات بالأسهم (منى 31/12/2026): لفوق / لتحت درجة، أو لأول / لآخر القسم.
+   * نفس حفظ الترتيب بتاع السحب والإفلات (reorderLessons) جوه نفس الكورس والقسم.
+   */
+  function moveLesson(lessonId: string, mode: "up" | "down" | "top" | "bottom") {
+    const lesson = lessons.find((item) => item.id === lessonId);
+    if (!lesson) return;
+    const part = normalizePart(lesson.course_part);
+    const inSection = (item: Row) => item.course_id === lesson.course_id && normalizePart(item.course_part) === part;
+    const sameSection = lessons.filter(inSection).sort((a, b) => lessonOrder(a) - lessonOrder(b));
+    const others = lessons.filter((item) => !inSection(item));
+    const from = sameSection.findIndex((item) => item.id === lessonId);
+    if (from < 0) return;
+    const last = sameSection.length - 1;
+    const to = mode === "up" ? from - 1 : mode === "down" ? from + 1 : mode === "top" ? 0 : last;
+    if (to < 0 || to > last || to === from) return;
+
+    const next = [...sameSection];
+    const [item] = next.splice(from, 1);
+    if (!item) return;
+    next.splice(to, 0, item);
+    const renumbered: Row[] = next.map((entry: Row, index: number): Row => ({ ...entry, sort_order: index + 1, lesson_order: index + 1 }));
+    setLessons([...others, ...renumbered]);
+
+    startTransition(async () => {
+      const result = await reorderLessons(renumbered.map((entry: Row) => String(entry.id)));
+      if (!result.success) alert(result.message);
+      router.refresh();
+    });
+  }
+
   function drop(target: string) {
     if (
       !dragged ||
@@ -1764,8 +1799,29 @@ export default function LessonContentManager({
                                                       }
                                                       className="grid gap-3 bg-white px-4 py-3 lg:grid-cols-[34px_minmax(0,1fr)_auto] xl:grid-cols-[34px_minmax(0,1fr)_190px_190px_auto]"
                                                     >
-                                                      <div className="flex items-start justify-center pt-1 text-slate-300">
+                                                      <div className="flex flex-col items-center gap-0.5 pt-1 text-slate-300">
                                                         <GripVertical className="h-4 w-4 cursor-grab" />
+                                                        {/* أسهم الترتيب: لأول القسم، لفوق، لتحت، لآخر القسم */}
+                                                        {(
+                                                          [
+                                                            { mode: "top", Icon: ChevronsUp, title: "نقل لأول القائمة", disabled: index === 0 },
+                                                            { mode: "up", Icon: ArrowUp, title: "لفوق", disabled: index === 0 },
+                                                            { mode: "down", Icon: ArrowDown, title: "لتحت", disabled: index === section.lessons.length - 1 },
+                                                            { mode: "bottom", Icon: ChevronsDown, title: "نقل لآخر القائمة", disabled: index === section.lessons.length - 1 },
+                                                          ] as const
+                                                        ).map(({ mode, Icon, title, disabled }) => (
+                                                          <button
+                                                            key={mode}
+                                                            type="button"
+                                                            title={title}
+                                                            aria-label={title}
+                                                            disabled={disabled || pending}
+                                                            onClick={() => moveLesson(lesson.id, mode)}
+                                                            className="rounded p-0.5 text-slate-400 hover:bg-[#FFF4DF] hover:text-[#B87508] disabled:opacity-25"
+                                                          >
+                                                            <Icon className="h-3.5 w-3.5" />
+                                                          </button>
+                                                        ))}
                                                       </div>
 
                                                       <div className="min-w-0">
