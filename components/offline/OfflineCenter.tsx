@@ -1,51 +1,61 @@
 "use client";
 
-import { CheckCircle2, Download, Lock, PlayCircle, RefreshCw, Smartphone, Trash2, WifiOff } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, Clock, Download, Lock, PlayCircle, RefreshCw, Smartphone, Trash2, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import OfflinePlayer from "@/components/offline/OfflinePlayer";
 import {
   checkLicense,
   deleteVideo,
+  deviceKind,
   deviceLabel,
   downloadVideo,
   getDeviceId,
   getLicense,
   listVideos,
   saveLicense,
+  videoAllowed,
   type LicenseState,
+  type OfflineLicense,
   type OfflineStudent,
   type OfflineVideo,
 } from "@/lib/offline/store";
 
 /*
- * صفحة «المشاهدة دون اتصال» (تجربة منى 31/12/2026 — لحساب الأدمن ومكتبة Masar Test بس).
+ * صفحة «المشاهدة دون اتصال» (منى 31/12/2026).
+ * - الطالب: محاضرات اشتراكه الحالي (كورس كامل أو محاضرات مختارة)، على جهاز واحد من النوع المحدد.
+ * - الأدمن: كمان فيديوهات مكتبة التجربة.
  * بتشتغل من غير إنترنت: الصفحة نفسها محفوظة على الجهاز (public/sw.js) والمحاضرات متشفرة في IndexedDB.
  */
-type CatalogVideo = { guid: string; title: string; length: number };
+type CatalogItem = { id: string; kind: "lesson" | "trial"; title: string; courseTitle: string; length: number | null; available: boolean };
+type Catalog = {
+  items: CatalogItem[];
+  subscription: { status: string; expiresAt: string | null; deviceKind: "mobile" | "desktop" | null } | null;
+  isAdmin: boolean;
+};
 
-const fmtMinutes = (seconds: number) => `${Math.max(1, Math.round(seconds / 60))} دقيقة`;
+const KIND_LABEL = { mobile: "الهاتف", desktop: "الحاسوب" } as const;
 const fmtMb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(0)} ميجابايت`;
-const fmtDate = (ms: number) =>
+const fmtDate = (ms: number | string) =>
   new Intl.DateTimeFormat("ar-EG", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(ms));
 
 export default function OfflineCenter() {
   const [online, setOnline] = useState(true);
-  const [catalog, setCatalog] = useState<CatalogVideo[] | null>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [downloads, setDownloads] = useState<OfflineVideo[]>([]);
-  const [license, setLicense] = useState<LicenseState | null>(null);
-  const [student, setStudent] = useState<OfflineStudent | null>(null);
-  const [otherDevice, setOtherDevice] = useState(false);
+  const [licenseState, setLicenseState] = useState<LicenseState | null>(null);
+  const [license, setLicense] = useState<OfflineLicense | null>(null);
+  const [notice, setNotice] = useState<"" | "OTHER_DEVICE" | "WRONG_KIND" | "NO_SUBSCRIPTION" | "EXPIRED" | "UNAUTHENTICATED">("");
+  const [requiredKind, setRequiredKind] = useState<"mobile" | "desktop" | null>(null);
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [playing, setPlaying] = useState<OfflineVideo | null>(null);
   const [message, setMessage] = useState("");
 
   const refreshLocal = useCallback(async () => {
     setDownloads(await listVideos());
-    const state = await checkLicense();
-    setLicense(state);
-    const saved = await getLicense();
-    if (saved) setStudent(saved.student);
+    setLicenseState(await checkLicense());
+    setLicense((await getLicense()) ?? null);
   }, []);
 
   const syncLicense = useCallback(
@@ -54,17 +64,34 @@ export default function OfflineCenter() {
         const response = await fetch("/api/offline/license", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ deviceId: await getDeviceId(), deviceLabel: deviceLabel(), rebind }),
+          body: JSON.stringify({ deviceId: await getDeviceId(), deviceLabel: deviceLabel(), deviceKind: deviceKind(), rebind }),
           cache: "no-store",
         });
-        const data = (await response.json()) as { valid?: boolean; reason?: string; expiresAt?: number; serverTime?: number; student?: OfflineStudent };
+        const data = (await response.json()) as {
+          valid?: boolean;
+          reason?: string;
+          expiresAt?: number;
+          serverTime?: number;
+          allowedLessonIds?: string[] | null;
+          deviceKind?: "mobile" | "desktop";
+          student?: OfflineStudent;
+        };
         if (data.valid && data.expiresAt && data.serverTime && data.student) {
-          await saveLicense({ expiresAt: data.expiresAt, serverTime: data.serverTime, student: data.student });
-          setOtherDevice(false);
-        } else if (data.reason === "OTHER_DEVICE") {
-          setOtherDevice(true);
-        } else if (data.reason === "FORBIDDEN") {
-          setMessage("هذه الصفحة تجريبية ومتاحة لحساب الإدارة فقط حاليًا.");
+          await saveLicense({
+            expiresAt: data.expiresAt,
+            serverTime: data.serverTime,
+            student: data.student,
+            allowedLessonIds: data.allowedLessonIds ?? null,
+          });
+          setNotice("");
+        } else if (data.reason) {
+          setNotice(data.reason as typeof notice);
+          if (data.deviceKind) setRequiredKind(data.deviceKind);
+          // الاشتراك خلص أو اتوقف: نقفل الصلاحية المحفوظة (المحاضرات بتفضل على الجهاز).
+          if (["NO_SUBSCRIPTION", "EXPIRED"].includes(data.reason)) {
+            const saved = await getLicense();
+            if (saved) await saveLicense({ ...saved, expiresAt: Math.min(saved.expiresAt, Date.now() - 1000) });
+          }
         }
       } catch {
         // من غير إنترنت: بنكمل بالصلاحية المحفوظة.
@@ -75,9 +102,7 @@ export default function OfflineCenter() {
   );
 
   useEffect(() => {
-    // تسجيل ملف الخدمة علشان الصفحة والمحاضرات تفتح من غير إنترنت.
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-    // طلب تخزين دائم علشان المتصفح ما يمسحش المحاضرات لوحده.
     navigator.storage?.persist?.().catch(() => undefined);
 
     const updateOnline = () => setOnline(navigator.onLine);
@@ -89,8 +114,11 @@ export default function OfflineCenter() {
     if (navigator.onLine) {
       void syncLicense();
       fetch("/api/offline/catalog", { cache: "no-store" })
-        .then((response) => (response.ok ? response.json() : null))
-        .then((data: { videos?: CatalogVideo[] } | null) => setCatalog(data?.videos ?? null))
+        .then((response) => {
+          if (response.status === 401) setNotice("UNAUTHENTICATED");
+          return response.ok ? response.json() : null;
+        })
+        .then((data: Catalog | null) => setCatalog(data))
         .catch(() => setCatalog(null));
     }
     return () => {
@@ -99,30 +127,35 @@ export default function OfflineCenter() {
     };
   }, [refreshLocal, syncLicense]);
 
-  const startDownload = async (video: CatalogVideo) => {
+  const startDownload = async (item: CatalogItem) => {
     setMessage("");
-    setProgress((value) => ({ ...value, [video.guid]: 0 }));
+    setProgress((value) => ({ ...value, [item.id]: 0 }));
     try {
       const response = await fetch("/api/offline/download", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ guid: video.guid, deviceId: await getDeviceId(), deviceLabel: deviceLabel() }),
+        body: JSON.stringify({ id: item.id, kind: item.kind, deviceId: await getDeviceId(), deviceLabel: deviceLabel(), deviceKind: deviceKind() }),
         cache: "no-store",
       });
       const plan = await response.json();
-      if (response.status === 409) {
-        setOtherDevice(true);
-        throw new Error("OTHER_DEVICE");
+      if (!response.ok) {
+        if (["OTHER_DEVICE", "WRONG_KIND"].includes(plan?.error)) {
+          setNotice(plan.error);
+          if (plan.deviceKind) setRequiredKind(plan.deviceKind);
+        }
+        throw new Error(plan?.error ?? "FAILED");
       }
-      if (!response.ok) throw new Error(plan?.error ?? "FAILED");
-      await downloadVideo(plan, (done, total) => setProgress((value) => ({ ...value, [video.guid]: Math.round((done / total) * 100) })));
+      await downloadVideo(plan, (done, total) => setProgress((value) => ({ ...value, [item.id]: Math.round((done / total) * 100) })));
       await syncLicense();
     } catch (error) {
-      if ((error as Error).message !== "OTHER_DEVICE") setMessage("تعذّر تنزيل المحاضرة. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.");
+      const code = (error as Error).message;
+      if (!["OTHER_DEVICE", "WRONG_KIND"].includes(code)) {
+        setMessage(code === "NOT_AVAILABLE_YET" ? "هذه المحاضرة غير متاحة للتنزيل بعد." : "تعذّر تنزيل المحاضرة. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.");
+      }
     } finally {
       setProgress((value) => {
         const next = { ...value };
-        delete next[video.guid];
+        delete next[item.id];
         return next;
       });
       await refreshLocal();
@@ -134,18 +167,27 @@ export default function OfflineCenter() {
     await refreshLocal();
   };
 
-  const locked = license !== null && !license.ok && license.reason !== "none";
+  const locked = licenseState !== null && !licenseState.ok && licenseState.reason !== "none";
+  const sub = catalog?.subscription ?? null;
+  const subActive = sub?.status === "active";
 
   return (
     <div dir="rtl" className="mx-auto max-w-4xl px-4 py-8 text-[#07152E]">
-      <h1 className="text-2xl font-black">المشاهدة دون اتصال بالإنترنت</h1>
-      <p className="mt-1 text-xs font-bold text-amber-700">نسخة تجريبية — مكتبة Masar Test</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-black">المشاهدة دون اتصال بالإنترنت</h1>
+        {online ? (
+          <Link href="/dashboard" className="text-sm font-bold text-[#A86A12] hover:underline">
+            العودة إلى صفحتي
+          </Link>
+        ) : null}
+      </div>
 
       <div className="mt-5 rounded-2xl border border-[#F7B548]/50 bg-[#FFF8E7] p-4 text-sm font-bold leading-7">
         <p className="flex items-center gap-2">
           <Smartphone className="h-4 w-4 shrink-0" /> يتاح التنزيل على جهاز واحد فقط (هاتف أو حاسوب). أما المشاهدة عبر الإنترنت فتظل متاحة من أي جهاز.
         </p>
         <p className="mt-1">المحاضرات مخصصة للاستخدام الشخصي فقط، وهي محمية بأنظمة مرتبطة بحسابك.</p>
+        <p className="mt-1">يُرجى فتح هذه الصفحة مع الاتصال بالإنترنت مرة كل 7 أيام على الأقل للتحقق من صلاحية اشتراكك.</p>
       </div>
 
       {!online ? (
@@ -154,26 +196,56 @@ export default function OfflineCenter() {
         </p>
       ) : null}
 
-      {otherDevice ? (
+      {notice === "UNAUTHENTICATED" ? (
+        <p className="mt-4 rounded-xl bg-slate-100 p-4 text-sm font-bold">
+          سجّل دخولك أولًا.{" "}
+          <Link href="/login?next=/offline" className="text-[#A86A12] underline">
+            تسجيل الدخول
+          </Link>
+        </p>
+      ) : null}
+      {notice === "NO_SUBSCRIPTION" ? (
+        <p className="mt-4 rounded-xl bg-slate-100 p-4 text-sm font-bold">
+          لا يوجد اشتراك مفعّل في خدمة المشاهدة دون اتصال. يمكنك طلب التفعيل من صفحتك على المنصة.
+        </p>
+      ) : null}
+      {notice === "EXPIRED" ? (
+        <p className="mt-4 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-800">
+          انتهى اشتراكك في خدمة المشاهدة دون اتصال. المحاضرات المنزّلة محفوظة على جهازك، وتعود للعمل فور التجديد.
+        </p>
+      ) : null}
+      {notice === "WRONG_KIND" ? (
+        <p className="mt-4 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-800">
+          اشتراكك مفعّل للتنزيل على {requiredKind ? KIND_LABEL[requiredKind] : "جهاز آخر"}. افتح هذه الصفحة من {requiredKind ? KIND_LABEL[requiredKind] : "الجهاز المسموح"} للتنزيل والمشاهدة.
+        </p>
+      ) : null}
+      {notice === "OTHER_DEVICE" ? (
         <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800">
-          حسابك مرتبط بجهاز آخر للتنزيل.
-          <button type="button" onClick={() => syncLicense(true)} className="mr-2 underline">
-            اجعل هذا الجهاز هو جهاز التنزيل (للتجربة)
-          </button>
+          حسابك مرتبط بجهاز آخر للتنزيل. إذا غيّرت جهازك، تواصل معنا لإلغاء ربط الجهاز القديم.
+          {catalog?.isAdmin ? (
+            <button type="button" onClick={() => syncLicense(true)} className="mr-2 underline">
+              اجعل هذا الجهاز هو جهاز التنزيل (للإدارة)
+            </button>
+          ) : null}
         </div>
       ) : null}
 
       {message ? <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700">{message}</p> : null}
 
       <div className="mt-4 flex flex-wrap items-center gap-3 text-sm font-bold">
-        {license?.ok ? (
+        {subActive && sub?.expiresAt ? (
+          <span className="flex items-center gap-1 text-slate-700">
+            <Clock className="h-4 w-4" /> اشتراكك مفعّل حتى {fmtDate(sub.expiresAt)}
+          </span>
+        ) : null}
+        {licenseState?.ok ? (
           <span className="flex items-center gap-1 text-emerald-700">
-            <CheckCircle2 className="h-4 w-4" /> التنزيلات صالحة حتى {fmtDate(license.license.expiresAt)}
+            <CheckCircle2 className="h-4 w-4" /> التنزيلات صالحة حتى {fmtDate(licenseState.license.expiresAt)}
           </span>
         ) : locked ? (
           <span className="flex items-center gap-1 text-red-700">
             <Lock className="h-4 w-4" />
-            {license?.reason === "clock" ? "تاريخ الجهاز غير صحيح، اتصل بالإنترنت للتحقق." : "انتهت صلاحية التنزيلات، اتصل بالإنترنت للتحقق."}
+            {licenseState?.reason === "clock" ? "تاريخ الجهاز غير صحيح، اتصل بالإنترنت للتحقق." : "المحاضرات المنزّلة مقفولة، اتصل بالإنترنت للتحقق من اشتراكك."}
           </span>
         ) : null}
         {online ? (
@@ -183,9 +255,9 @@ export default function OfflineCenter() {
         ) : null}
       </div>
 
-      {playing && student ? (
+      {playing && license ? (
         <div className="mt-6">
-          <OfflinePlayer video={playing} student={student} onClose={() => setPlaying(null)} />
+          <OfflinePlayer video={playing} student={license.student} onClose={() => setPlaying(null)} />
         </div>
       ) : null}
 
@@ -193,52 +265,60 @@ export default function OfflineCenter() {
         <h2 className="text-lg font-black">المحاضرات المنزّلة</h2>
         {downloads.length === 0 ? <p className="mt-2 text-sm text-slate-500">لا توجد محاضرات منزّلة بعد.</p> : null}
         <ul className="mt-3 space-y-3">
-          {downloads.map((video) => (
-            <li key={video.guid} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4">
-              <div>
-                <p className="font-black">{video.title}</p>
-                <p className="text-xs text-slate-500">
-                  {video.complete ? fmtMb(video.bytes) : "التنزيل غير مكتمل"} · {fmtDate(video.downloadedAt)}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={!video.complete || locked || !student}
-                  onClick={() => setPlaying(video)}
-                  className="flex items-center gap-1 rounded-xl bg-[#07152E] px-4 py-2 text-sm font-black text-[#F7B548] disabled:opacity-40"
-                >
-                  {locked ? <Lock className="h-4 w-4" /> : <PlayCircle className="h-4 w-4" />} تشغيل
-                </button>
-                <button type="button" onClick={() => remove(video.guid)} className="rounded-xl border px-3 py-2 text-red-600" aria-label="حذف">
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </li>
-          ))}
+          {downloads.map((video) => {
+            const allowed = videoAllowed(video, license);
+            const canPlay = video.complete && !locked && !!license && allowed;
+            return (
+              <li key={video.guid} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4">
+                <div>
+                  <p className="font-black">{video.title}</p>
+                  <p className="text-xs text-slate-500">
+                    {video.courseTitle ? `${video.courseTitle} · ` : ""}
+                    {video.complete ? fmtMb(video.bytes) : "التنزيل غير مكتمل"}
+                    {license && !allowed ? " · غير مفعّلة في اشتراكك الحالي" : ""}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={!canPlay}
+                    onClick={() => setPlaying(video)}
+                    className="flex items-center gap-1 rounded-xl bg-[#07152E] px-4 py-2 text-sm font-black text-[#F7B548] disabled:opacity-40"
+                  >
+                    {canPlay ? <PlayCircle className="h-4 w-4" /> : <Lock className="h-4 w-4" />} تشغيل
+                  </button>
+                  <button type="button" onClick={() => remove(video.guid)} className="rounded-xl border px-3 py-2 text-red-600" aria-label="حذف">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </section>
 
-      {online && catalog ? (
+      {online && catalog && catalog.items.length ? (
         <section className="mt-8">
           <h2 className="text-lg font-black">محاضرات متاحة للتنزيل</h2>
           <ul className="mt-3 space-y-3">
-            {catalog.map((video) => {
-              const done = downloads.some((item) => item.guid === video.guid && item.complete);
-              const pct = progress[video.guid];
+            {catalog.items.map((item) => {
+              const done = downloads.some((video) => video.guid === item.id && video.complete);
+              const pct = progress[item.id];
               return (
-                <li key={video.guid} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4">
+                <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4">
                   <div>
-                    <p className="font-black">{video.title}</p>
-                    <p className="text-xs text-slate-500">{fmtMinutes(video.length)}</p>
+                    <p className="font-black">{item.title}</p>
+                    <p className="text-xs text-slate-500">{item.courseTitle}</p>
                   </div>
-                  {pct !== undefined ? (
+                  {!item.available ? (
+                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-500">قريبًا</span>
+                  ) : pct !== undefined ? (
                     <span className="text-sm font-black text-[#07152E]">جارٍ التنزيل {pct}%</span>
                   ) : (
                     <button
                       type="button"
-                      onClick={() => startDownload(video)}
-                      disabled={otherDevice}
+                      onClick={() => startDownload(item)}
+                      disabled={notice === "OTHER_DEVICE" || notice === "WRONG_KIND"}
                       className="flex items-center gap-1 rounded-xl bg-[#F7B548] px-4 py-2 text-sm font-black text-[#07152E] disabled:opacity-40"
                     >
                       <Download className="h-4 w-4" /> {done ? "إعادة التنزيل" : "تنزيل"}

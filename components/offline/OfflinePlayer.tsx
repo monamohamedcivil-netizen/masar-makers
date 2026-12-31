@@ -3,7 +3,7 @@
 import { Maximize2, Minimize2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { checkLicense, readChunk, touchLicense, type OfflineStudent, type OfflineVideo } from "@/lib/offline/store";
+import { checkLicense, readChunk, touchLicense, videoAllowed, type OfflineStudent, type OfflineVideo } from "@/lib/offline/store";
 
 /*
  * مشغّل المحاضرات المنزّلة (تجربة المشاهدة دون اتصال — منى 31/12/2026).
@@ -91,6 +91,10 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
       const license = await checkLicense();
       if (!license.ok) {
         setError(license.reason === "clock" ? "تاريخ الجهاز غير صحيح. اتصل بالإنترنت للتحقق." : "انتهت صلاحية التنزيلات. اتصل بالإنترنت للتحقق من اشتراكك.");
+        return;
+      }
+      if (!videoAllowed(video, license.license)) {
+        setError("هذه المحاضرة غير مفعّلة في اشتراكك الحالي، وتبقى محفوظة على جهازك وتعود للعمل عند تفعيلها.");
         return;
       }
       let Hls: NonNullable<Window["Hls"]>;

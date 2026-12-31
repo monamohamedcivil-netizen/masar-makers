@@ -1,3 +1,4 @@
+import EnrollmentRequestsTabs from "@/components/admin/offline/EnrollmentRequestsTabs";
 import AdminPageHeader from "@/components/admin/layout/AdminPageHeader";
 import EnrollmentRequestsTable, {
   type EnrollmentRequestRow,
@@ -174,6 +175,8 @@ export default async function EnrollmentRequestsPage() {
           },
         ]}
       />
+
+      <EnrollmentRequestsTabs active="requests" />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
