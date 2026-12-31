@@ -1,0 +1,269 @@
+"use client";
+
+import { Maximize2, Minimize2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import { checkLicense, readChunk, touchLicense, type OfflineStudent, type OfflineVideo } from "@/lib/offline/store";
+
+/*
+ * مشغّل المحاضرات المنزّلة (تجربة المشاهدة دون اتصال — منى 31/12/2026).
+ * - بيشغّل المقاطع المتشفرة من الجهاز عن طريق hls.js (بيتحمل من jsdelivr ويتحفظ على الجهاز مع صفحة /offline).
+ * - العلامة المتحركة (الاسم + الإيميل + كود الطالب) زي مشغّل المنصة.
+ * - فوق العلامة المطبوعة جنب الشعار: مربع بنفس الشكل فيه كود الطالب الحقيقي بدل الكود المخفي.
+ *   مكانه مظبوط على علامة مكتبة Masar Test (نسبة مئوية من مساحة الفيديو).
+ */
+const HLS_SRC = "https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js";
+const FAKE_HOST = "https://mmoff.local";
+
+// مكان المربع اللي جنب الشعار في العلامة المطبوعة (من لقطة فيديو مكتبة Masar Test).
+const COVER = { left: 72.3, top: 82.3, width: 18.0, height: 7.7 };
+
+const WATERMARK_POSITIONS = [
+  "left-[6%] top-[10%]",
+  "right-[24%] top-[18%]",
+  "left-[30%] top-[46%]",
+  "left-[8%] top-[62%]",
+  "right-[30%] top-[64%]",
+];
+
+type HlsLike = {
+  loadSource: (url: string) => void;
+  attachMedia: (media: HTMLMediaElement) => void;
+  destroy: () => void;
+  on: (event: string, cb: (...args: unknown[]) => void) => void;
+};
+
+declare global {
+  interface Window {
+    Hls?: {
+      new (config: Record<string, unknown>): HlsLike;
+      isSupported: () => boolean;
+      DefaultConfig: { loader: new (config: unknown) => Record<string, unknown> };
+      Events: Record<string, string>;
+    };
+  }
+}
+
+function loadHls(): Promise<NonNullable<Window["Hls"]>> {
+  if (window.Hls) return Promise.resolve(window.Hls);
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = HLS_SRC;
+    script.async = true;
+    script.onload = () => (window.Hls ? resolve(window.Hls) : reject(new Error("HLS_MISSING")));
+    script.onerror = () => reject(new Error("HLS_LOAD_FAILED"));
+    document.head.appendChild(script);
+  });
+}
+
+function buildPlaylist(video: OfflineVideo) {
+  const target = Math.ceil(Math.max(...video.durations, 1));
+  const lines = ["#EXTM3U", "#EXT-X-VERSION:3", `#EXT-X-TARGETDURATION:${target}`, "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-PLAYLIST-TYPE:VOD"];
+  const breaks = new Set(video.repeatPositions.flatMap((position) => [position, position + 1]));
+  video.durations.forEach((duration, position) => {
+    if (breaks.has(position)) lines.push("#EXT-X-DISCONTINUITY");
+    lines.push(`#EXTINF:${duration.toFixed(3)},`, `${FAKE_HOST}/${video.guid}/${position}.ts`);
+  });
+  lines.push("#EXT-X-ENDLIST");
+  return lines.join("\n");
+}
+
+export default function OfflinePlayer({ video, student, onClose }: { video: OfflineVideo; student: OfflineStudent; onClose: () => void }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState("");
+  const [big, setBig] = useState(false);
+  const [spot, setSpot] = useState(0);
+
+  // العلامة المتحركة بتغيّر مكانها كل 17 ثانية.
+  useEffect(() => {
+    const timer = window.setInterval(() => setSpot((value) => (value + 1) % WATERMARK_POSITIONS.length), 17000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    let hls: HlsLike | null = null;
+    let cancelled = false;
+    const media = videoRef.current;
+    if (!media) return;
+
+    (async () => {
+      const license = await checkLicense();
+      if (!license.ok) {
+        setError(license.reason === "clock" ? "تاريخ الجهاز غير صحيح. اتصل بالإنترنت للتحقق." : "انتهت صلاحية التنزيلات. اتصل بالإنترنت للتحقق من اشتراكك.");
+        return;
+      }
+      let Hls: NonNullable<Window["Hls"]>;
+      try {
+        Hls = await loadHls();
+      } catch {
+        setError("تعذّر تحميل مشغّل الفيديو. افتح الصفحة مرة واحدة وأنت متصل بالإنترنت.");
+        return;
+      }
+      if (cancelled) return;
+      if (!Hls.isSupported()) {
+        setError("هذا المتصفح لا يدعم التشغيل دون اتصال. استخدم Chrome أو Safari حديثًا.");
+        return;
+      }
+
+      const playlist = buildPlaylist(video);
+      const Base = Hls.DefaultConfig.loader;
+      class OfflineLoader extends Base {
+        load(context: { url: string; responseType?: string }, config: unknown, callbacks: { onSuccess: (...a: unknown[]) => void; onError: (...a: unknown[]) => void }) {
+          if (!context.url.startsWith(FAKE_HOST)) {
+            (Base.prototype as unknown as { load: (...a: unknown[]) => void }).load.call(this, context, config, callbacks);
+            return;
+          }
+          const self = this as unknown as { stats: { loading: { start: number; first: number; end: number }; loaded: number; total: number } };
+          const stats = self.stats;
+          const now = performance.now();
+          stats.loading.start = now;
+          const finish = (data: string | ArrayBuffer) => {
+            const end = performance.now();
+            stats.loading.first = end;
+            stats.loading.end = end;
+            const size = typeof data === "string" ? data.length : data.byteLength;
+            stats.loaded = size;
+            stats.total = size;
+            callbacks.onSuccess({ url: context.url, data }, stats, context, null);
+          };
+          if (context.url.endsWith(".m3u8")) {
+            finish(playlist);
+            return;
+          }
+          const position = Number(context.url.split("/").pop()?.replace(".ts", ""));
+          readChunk(video.guid, position)
+            .then(finish)
+            .catch(() => callbacks.onError({ code: 404, text: "CHUNK_MISSING" }, context, null, stats));
+        }
+      }
+
+      hls = new Hls({ loader: OfflineLoader, enableWorker: true, maxBufferLength: 30 });
+      hls.loadSource(`${FAKE_HOST}/${video.guid}/index.m3u8`);
+      hls.attachMedia(media);
+    })();
+
+    return () => {
+      cancelled = true;
+      hls?.destroy();
+    };
+  }, [video]);
+
+  // مدة المشاهدة بتتحسب في الصلاحية (حتى لو ساعة الجهاز واقفة)، وبنقفل لو الصلاحية خلصت أثناء التشغيل.
+  useEffect(() => {
+    const media = videoRef.current;
+    if (!media) return;
+    let watched = 0;
+    let last = 0;
+    const onTime = () => {
+      const now = performance.now();
+      if (last && !media.paused) watched += Math.min(now - last, 5000);
+      last = now;
+      if (watched >= 30000) {
+        const add = watched;
+        watched = 0;
+        touchLicense(add).then(checkLicense).then((state) => {
+          if (!state.ok) {
+            media.pause();
+            setError("انتهت صلاحية التنزيلات. اتصل بالإنترنت للتحقق من اشتراكك.");
+          }
+        });
+      }
+    };
+    const onPause = () => {
+      last = 0;
+    };
+    media.addEventListener("timeupdate", onTime);
+    media.addEventListener("pause", onPause);
+    return () => {
+      media.removeEventListener("timeupdate", onTime);
+      media.removeEventListener("pause", onPause);
+      if (watched > 0) void touchLicense(watched);
+    };
+  }, []);
+
+  const toggleBig = async () => {
+    const next = !big;
+    setBig(next);
+    try {
+      if (next && frameRef.current?.requestFullscreen) await frameRef.current.requestFullscreen();
+      else if (!next && document.fullscreenElement) await document.exitFullscreen();
+    } catch {
+      // الآيفون: بنكتفي بتكبير الصفحة.
+    }
+  };
+
+  useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) setBig(false);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  return (
+    <div
+      ref={frameRef}
+      className={big ? "fixed inset-0 z-[200] flex items-center justify-center bg-black" : "relative w-full"}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <div
+        className="relative mx-auto overflow-hidden bg-black"
+        style={{
+          aspectRatio: "16 / 9",
+          width: big ? "min(100vw, calc(100vh * 16 / 9))" : "100%",
+          containerType: "inline-size",
+        }}
+      >
+        <video
+          ref={videoRef}
+          className="absolute inset-0 h-full w-full"
+          controls
+          playsInline
+          disablePictureInPicture
+          controlsList="nodownload nofullscreen noremoteplayback"
+        />
+
+        {/* مربع الكود الحقيقي فوق الكود المخفي المطبوع جنب الشعار */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute z-20 flex select-none flex-col items-end justify-center rounded-[0.9cqw] border border-[#F7B548]/60 bg-[#07152E]/90 px-[0.6cqw] text-right"
+          style={{ left: `${COVER.left}%`, top: `${COVER.top}%`, width: `${COVER.width}%`, height: `${COVER.height}%` }}
+        >
+          <span dir="rtl" className="whitespace-nowrap font-bold leading-tight text-white" style={{ fontSize: "0.98cqw" }}>
+            نسخة مسجلة باسم المشترك ومتتبَّعة
+          </span>
+          <span dir="ltr" className="w-full whitespace-nowrap text-center font-bold leading-tight text-[#F7B548]" style={{ fontSize: "0.82cqw" }}>
+            {student.code} • masarmakers.com
+          </span>
+        </div>
+
+        {/* العلامة المتحركة */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute z-20 select-none rounded bg-black/10 px-[0.8cqw] py-[0.5cqw] text-white/30 transition-all duration-700 ${WATERMARK_POSITIONS[spot]}`}
+          style={{ fontSize: "1.25cqw" }}
+        >
+          <p className="font-black">{student.name}</p>
+          <p style={{ fontSize: "0.95cqw" }}>{student.email}</p>
+          <p dir="ltr" style={{ fontSize: "1.05cqw" }}>{student.code}</p>
+        </div>
+
+        {error ? (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#07152E]/95 p-6 text-center text-sm font-bold leading-7 text-white">
+            {error}
+          </div>
+        ) : null}
+
+        <div className="absolute left-2 top-2 z-30 flex gap-2">
+          <button type="button" onClick={toggleBig} className="rounded-lg bg-black/50 p-2 text-white hover:bg-black/70" aria-label="تكبير">
+            {big ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          </button>
+          <button type="button" onClick={onClose} className="rounded-lg bg-black/50 p-2 text-white hover:bg-black/70" aria-label="إغلاق">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

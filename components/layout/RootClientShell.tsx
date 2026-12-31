@@ -177,10 +177,14 @@ export default function RootClientShell({
   const isLandingRoute =
     pathname.startsWith("/lp/");
 
+  // صفحة المشاهدة دون اتصال بتفتح من غير إنترنت: من غير نافذة السحب ولا الشات.
+  const isOfflineRoute =
+    pathname.startsWith("/offline");
+
   const showMonthlyDraw =
     !isCleanCertificateRoute(
       pathname,
-    ) && !isLandingRoute;
+    ) && !isLandingRoute && !isOfflineRoute;
 
   return (
     <BuilderProvider>
@@ -208,6 +212,7 @@ export default function RootClientShell({
 
       {!pathname.startsWith("/admin") &&
       !isLandingRoute &&
+      !isOfflineRoute &&
       !isCleanCertificateRoute(pathname) ? (
         <Suspense fallback={null}>
           <WebChatWidget />
