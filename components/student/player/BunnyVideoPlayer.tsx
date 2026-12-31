@@ -1019,7 +1019,6 @@ export default function BunnyVideoPlayer({
                 : "text-[6px] leading-3 md:text-[8px]"
             }
           >
-            Masar Makers •{" "}
             {playback.watermark.sessionCode}
           </p>
         </div>

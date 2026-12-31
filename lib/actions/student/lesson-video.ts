@@ -604,14 +604,32 @@ const adminSupabase =
       user.email?.trim() ||
       "student@masarmakers.com";
 
-    const sessionCode =
-      `${user.id.slice(
-        0,
-        6,
-      )}-${lesson.id.slice(
-        0,
-        6,
-      )}`;
+    /*
+     * كود الطالب في العلامة المائية (منى 31/12/2026):
+     * MM + سنة وشهر المشاهدة (بتوقيت السعودية) + رقم الطالب الثابت في المنصة (masar_id) من 4 خانات.
+     * مثال: طالب رقمه 1 بيتفرج في يناير 2027 → MM-27010001.
+     */
+    const { data: registryRow } =
+      await adminSupabase
+        .from("student_registry")
+        .select("masar_id")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+    const viewMonth = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Riyadh",
+      year: "2-digit",
+      month: "2-digit",
+    }).formatToParts(new Date());
+    const yy = viewMonth.find((part) => part.type === "year")?.value ?? "00";
+    const mm = viewMonth.find((part) => part.type === "month")?.value ?? "00";
+    const masarId = Number(registryRow?.masar_id ?? 0);
+    const studentNumber =
+      masarId > 0
+        ? String(masarId).padStart(4, "0")
+        : user.id.replace(/-/g, "").slice(0, 4).toUpperCase();
+
+    const sessionCode = `MM-${yy}${mm}${studentNumber}`;
 
     return {
       success: true,
