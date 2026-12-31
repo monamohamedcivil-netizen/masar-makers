@@ -9,7 +9,7 @@ import { checkLicense, readChunk, touchLicense, videoAllowed, type OfflineStuden
  * مشغّل المحاضرات المنزّلة (تجربة المشاهدة دون اتصال — منى 31/12/2026).
  * - بيشغّل المقاطع المتشفرة من الجهاز عن طريق hls.js (بيتحمل من jsdelivr ويتحفظ على الجهاز مع صفحة /offline).
  * - العلامة المتحركة (الاسم + الإيميل + كود الطالب) زي مشغّل المنصة.
- * - فوق العلامة المطبوعة جنب الشعار: مربع بنفس الشكل فيه كود الطالب الحقيقي بدل الكود المخفي.
+ * - فوق العلامة المطبوعة جنب الشعار: مربع بنفس الشكل (شفاف علشان ما يضايقش الطالب) فيه كود الطالب الحقيقي بدل الكود المخفي.
  *   مكانه مظبوط على علامة مكتبة Masar Test (نسبة مئوية من مساحة الفيديو).
  */
 const HLS_SRC = "https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js";
@@ -231,13 +231,13 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
         {/* مربع الكود الحقيقي فوق الكود المخفي المطبوع جنب الشعار */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute z-20 flex select-none flex-col items-end justify-center rounded-[0.9cqw] border border-[#F7B548]/60 bg-[#07152E]/90 px-[0.6cqw] text-right"
+          className="pointer-events-none absolute z-20 flex select-none flex-col items-end justify-center rounded-[0.9cqw] border border-[#F7B548]/30 bg-[#07152E]/55 px-[0.6cqw] text-right"
           style={{ left: `${COVER.left}%`, top: `${COVER.top}%`, width: `${COVER.width}%`, height: `${COVER.height}%` }}
         >
-          <span dir="rtl" className="whitespace-nowrap font-bold leading-tight text-white" style={{ fontSize: "0.98cqw" }}>
+          <span dir="rtl" className="whitespace-nowrap font-bold leading-tight text-white/55" style={{ fontSize: "0.98cqw" }}>
             نسخة مسجلة باسم المشترك ومتتبَّعة
           </span>
-          <span dir="ltr" className="w-full whitespace-nowrap text-center font-bold leading-tight text-[#F7B548]" style={{ fontSize: "0.82cqw" }}>
+          <span dir="ltr" className="w-full whitespace-nowrap text-center font-bold leading-tight text-[#F7B548]/60" style={{ fontSize: "0.82cqw" }}>
             {student.code} • masarmakers.com
           </span>
         </div>
