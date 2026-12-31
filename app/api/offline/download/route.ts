@@ -84,9 +84,15 @@ function chooseRepeats(segments: Segment[]) {
   // آخر ربع المحاضرة من غير آخر دقيقة، ولو المحاضرة قصيرة: النص التاني من غير آخر 20 ثانية.
   let candidates = pick(total * 0.75, total - 60);
   if (candidates.length < REPEATS * 2) candidates = pick(total * 0.5, total - 20);
-  const chosen = new Set<number>();
-  while (chosen.size < Math.min(REPEATS, candidates.length)) chosen.add(candidates[randomInt(candidates.length)]);
-  return [...chosen].sort((a, b) => a - b);
+  // التكرارات متوزعة: الشباك بيتقسم 3 أجزاء ومقطع عشوائي من كل جزء (مش ورا بعض).
+  const count = Math.min(REPEATS, candidates.length);
+  const chosen: number[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const from = Math.floor((i * candidates.length) / count);
+    const to = Math.max(from + 1, Math.floor(((i + 1) * candidates.length) / count));
+    chosen.push(candidates[from + randomInt(to - from)]);
+  }
+  return [...new Set(chosen)].sort((a, b) => a - b);
 }
 
 export async function POST(request: Request) {
