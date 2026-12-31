@@ -22,12 +22,10 @@ export const dynamic = "force-dynamic";
  * POST { id, kind: "lesson" | "trial", deviceId, deviceLabel, deviceKind }
  * - lesson: محاضرة من اشتراك الطالب (مكتبة الأوفلاين). trial: فيديو من مكتبة التجربة (للأدمن).
  * - جهاز واحد بس لكل حساب، ومن نوع الجهاز المحدد في الاشتراك (موبايل / كمبيوتر).
- * - بيقرا قائمة مقاطع جودة 720p من Bunny، ويختار 3 مقاطع (كل مقطع ثواني قليلة) تتكرر في آخر ربع المحاضرة
- *   (مش في آخر دقيقة). الترتيب ده بيتخزن على جهاز الطالب كده، فالنسخة نفسها فيها البصمة،
+ * - بيقرا قائمة مقاطع جودة 720p من Bunny، ويختار مقطع واحد (4 ثواني) يتكرر مرة واحدة في آخر ربع المحاضرة
+ *   (مش في آخر دقيقة)، في مكان مختلف لكل تنزيل. الترتيب ده بيتخزن على جهاز الطالب كده، فالنسخة نفسها فيها البصمة،
  *   وبيتسجل في offline_downloads علشان لو اتسربت نعرف هي نسخة مين.
  */
-const REPEATS = 3;
-
 type Segment = { url: string; duration: number };
 
 function absolute(base: string, uri: string) {
@@ -72,7 +70,12 @@ async function loadSegments(cdnHostname: string, guid: string): Promise<Segment[
   return segments;
 }
 
-function chooseRepeats(segments: Segment[]) {
+/*
+ * البصمة: مقطع واحد بس (4 ثواني، وده أصغر جزء الفيديو متقسم له على Bunny) بيتكرر مرة واحدة
+ * في آخر ربع المحاضرة (مش في آخر دقيقة)، ومكانه مختلف لكل تنزيل لنفس المحاضرة
+ * (بنتجنب الأماكن اللي اتاخدت قبل كده). المكان + سجل التنزيلات = مين الطالب.
+ */
+function chooseRepeat(segments: Segment[], used: Set<number>) {
   const total = segments.reduce((sum, segment) => sum + segment.duration, 0);
   const starts: number[] = [];
   let t = 0;
@@ -83,16 +86,11 @@ function chooseRepeats(segments: Segment[]) {
   const pick = (from: number, to: number) => starts.map((start, index) => ({ start, index })).filter((s) => s.start >= from && s.start <= to).map((s) => s.index);
   // آخر ربع المحاضرة من غير آخر دقيقة، ولو المحاضرة قصيرة: النص التاني من غير آخر 20 ثانية.
   let candidates = pick(total * 0.75, total - 60);
-  if (candidates.length < REPEATS * 2) candidates = pick(total * 0.5, total - 20);
-  // التكرارات متوزعة: الشباك بيتقسم 3 أجزاء ومقطع عشوائي من كل جزء (مش ورا بعض).
-  const count = Math.min(REPEATS, candidates.length);
-  const chosen: number[] = [];
-  for (let i = 0; i < count; i += 1) {
-    const from = Math.floor((i * candidates.length) / count);
-    const to = Math.max(from + 1, Math.floor(((i + 1) * candidates.length) / count));
-    chosen.push(candidates[from + randomInt(to - from)]);
-  }
-  return [...new Set(chosen)].sort((a, b) => a - b);
+  if (candidates.length < 10) candidates = pick(total * 0.5, total - 20);
+  if (candidates.length === 0) return [];
+  const free = candidates.filter((index) => !used.has(index));
+  const pool = free.length ? free : candidates;
+  return [pool[randomInt(pool.length)]];
 }
 
 export async function POST(request: Request) {
@@ -157,7 +155,12 @@ export async function POST(request: Request) {
   }
   if (segments.length === 0) return NextResponse.json({ error: "PLAYLIST_EMPTY" }, { status: 502 });
 
-  const repeats = chooseRepeats(segments);
+  const { data: previous } = await createAdminClient()
+    .from("offline_downloads")
+    .select("repeat_positions")
+    .eq("video_guid", guid);
+  const used = new Set<number>(((previous ?? []) as Array<{ repeat_positions: number[] | null }>).flatMap((row) => row.repeat_positions ?? []));
+  const repeats = chooseRepeat(segments, used);
   // ترتيب التخزين والتشغيل: كل مقطع مختار بيتكرر مرتين ورا بعض.
   const order: number[] = [];
   segments.forEach((_, index) => {

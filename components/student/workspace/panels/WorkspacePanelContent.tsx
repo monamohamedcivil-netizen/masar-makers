@@ -27,7 +27,8 @@ import type {
   StudentPathStationProgress,
 } from "@/lib/queries/student-dashboard";
 import type { WorkspacePanelDefinition } from "../types";
-import JourneyTabs from "../components/JourneyTabs";
+import JourneyTabs, { type JourneyTabItem } from "../components/JourneyTabs";
+import OfflineLecturesTab from "@/components/offline/OfflineLecturesTab";
 import OneDayJourneysPanel from "./OneDayJourneysPanel";
 import FreeJourneysPanel from "./FreeJourneysPanel";
 import MasarPassportPanel from "./MasarPassportPanel";
@@ -106,6 +107,7 @@ export default function WorkspacePanelContent({
         <CareerPathsPanel
           paths={data.careerPaths ?? []}
           locale={locale}
+          showOffline={!readOnly}
         />
       );
 
@@ -193,9 +195,12 @@ export default function WorkspacePanelContent({
 function CareerPathsPanel({
   paths,
   locale,
+  showOffline = false,
 }: {
   paths: StudentCareerPathProgress[];
   locale: Locale;
+  /** تبويب «المحاضرات دون اتصال بالإنترنت» (للطالب نفسه بس، مش في عرض الأدمن لصفحته). */
+  showOffline?: boolean;
 }) {
   const isArabic = locale === "ar";
   if (!paths.length) {
@@ -213,7 +218,7 @@ function CareerPathsPanel({
   return (
     <JourneyTabs
       ariaLabel={isArabic ? "المسارات المهنية المشترك بها" : "Enrolled career paths"}
-      tabs={paths.map((path) => ({
+      tabs={paths.map((path): JourneyTabItem => ({
         id: path.pathId,
         title: path.title,
         subtitle: isArabic ? `${path.enrolledStations} من ${path.totalStations} رحلات` : `${path.enrolledStations} of ${path.totalStations} journeys`,
@@ -227,7 +232,18 @@ function CareerPathsPanel({
             locale={locale}
           />
         ),
-      }))}
+      })).concat(
+        showOffline
+          ? [
+              {
+                id: "offline-lectures",
+                title: isArabic ? "المحاضرات دون اتصال بالإنترنت" : "Offline lectures",
+                subtitle: isArabic ? "نزّل محاضراتك وشاهدها دون إنترنت" : "Download and watch without internet",
+                content: <OfflineLecturesTab key="offline-lectures" />,
+              } as JourneyTabItem,
+            ]
+          : [],
+      )}
     />
   );
 }
