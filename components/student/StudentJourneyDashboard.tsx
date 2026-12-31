@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import MmTeamBadgeModal from "@/components/student/MmTeamBadgeModal";
+import LevelBadgeModal from "@/components/student/LevelBadgeModal";
 import StudentPushPrompt from "@/components/pwa/StudentPushPrompt";
 import StudentStatistics from "@/components/student/StudentStatistics";
 import type { StudentStatisticsData } from "@/components/student/mockStatistics";
@@ -272,6 +273,7 @@ const averageJourneyProgress =
     <div dir={isArabic ? "rtl" : "ltr"} className="bg-white text-[#07152E]">
       <Suspense fallback={null}>
         <MmTeamBadgeModal enabled={data.isMmTeam === true} />
+        <LevelBadgeModal level={data.passport.currentLevel} points={Number(data.passport.totalPoints ?? 0)} />
       </Suspense>
       {/* إشعارات الموبايل: للطالب نفسه بس، مش في عرض الأدمن لصفحته. */}
       {!readOnly ? <StudentPushPrompt /> : null}

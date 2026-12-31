@@ -2,7 +2,9 @@ import {
   createClient,
   createAdminClient,
 } from "@/lib/supabase/server";
+import { after } from "next/server";
 import { getMasarPassport } from "@/lib/dashboard/masar-passport";
+import { syncMasarLevels } from "@/lib/levels/level-messages";
 import { getPublishedHonors, honorBadgeTier, honorToStudentCertificate } from "@/lib/honors/honors";
 import { createResourceDownloadToken } from "@/lib/lesson-resources/download-token";
 import type { EnrollmentStatus } from "@/lib/actions/enroll";
@@ -1020,6 +1022,14 @@ const studentProfile: StudentDashboardData["studentProfile"] = {
 
 const passport =
   await getMasarPassport(userId);
+
+// مستوى الاحتراف: يتسجل في حساب الطالب، ولو طلع مستوى جديد بعد Explorer تتبعت التهنئة مرة واحدة.
+// بعد ما الصفحة تتبعت للطالب، فمش بيأخر فتح الصفحة (منى 31/12/2026).
+after(() =>
+  syncMasarLevels([
+    { userId, level: passport.currentLevel, points: Number(passport.totalPoints ?? 0) },
+  ]).catch((error) => console.error("SYNC LEVEL FAILED", error)),
+);
   const certificateRows = certificatesResult.error
     ? []
     : ((certificatesResult.data ?? []) as CertificateRow[]);

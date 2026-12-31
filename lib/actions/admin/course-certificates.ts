@@ -799,8 +799,13 @@ type CourseCertificateLookupRow = {
   status: string | null;
   issued_at: string | null;
 };
+/** السنة بتوقيت السعودية (UTC+3). */
+function riyadhYear(value: string | number | Date = Date.now()): number {
+  return new Date(new Date(value).getTime() + 3 * 60 * 60 * 1000).getUTCFullYear();
+}
+
 function createCertificateNumber(): string {
-  const year = new Date().getUTCFullYear();
+  const year = riyadhYear();
   const randomPart = crypto
     .randomUUID()
     .replace(/-/g, "")
@@ -1241,7 +1246,8 @@ const journeyNumber =
 const certificateNumber = generateCertificateNumber({
   courseCode,
  journeyType: certificateType,
-  year: new Date(issuedAt).getFullYear(),
+  // سنة الإصدار بتوقيت السعودية (شهادة تطلع بعد 12 بالليل يوم 1 يناير تاخد السنة الجديدة) — منى 31/12/2026.
+  year: riyadhYear(issuedAt),
   masarId: toSafeNumber(studentRegistry.masar_id),
   trackNumber,
   stationNumber,
