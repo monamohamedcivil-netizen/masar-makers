@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import MmTeamBadgeModal from "@/components/student/MmTeamBadgeModal";
+import StudentPushPrompt from "@/components/pwa/StudentPushPrompt";
 import StudentStatistics from "@/components/student/StudentStatistics";
 import type { StudentStatisticsData } from "@/components/student/mockStatistics";
 import { StudentWorkspace, studentWorkspaceDefinition } from "@/components/student/workspace";
@@ -272,6 +273,8 @@ const averageJourneyProgress =
       <Suspense fallback={null}>
         <MmTeamBadgeModal enabled={data.isMmTeam === true} />
       </Suspense>
+      {/* إشعارات الموبايل: للطالب نفسه بس، مش في عرض الأدمن لصفحته. */}
+      {!readOnly ? <StudentPushPrompt /> : null}
       <section className="border-b border-[#C9D4DF] bg-[#DCE7F2]">
         <StudentStatistics
   data={statistics}
