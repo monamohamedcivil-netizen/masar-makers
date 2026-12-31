@@ -16,6 +16,7 @@ import {
 import MmTeamBadgeModal from "@/components/student/MmTeamBadgeModal";
 import LevelBadgeModal from "@/components/student/LevelBadgeModal";
 import StudentPushPrompt from "@/components/pwa/StudentPushPrompt";
+import OfflineRequestButton from "@/components/offline/OfflineRequestButton";
 import StudentStatistics from "@/components/student/StudentStatistics";
 import type { StudentStatisticsData } from "@/components/student/mockStatistics";
 import { StudentWorkspace, studentWorkspaceDefinition } from "@/components/student/workspace";
@@ -277,6 +278,12 @@ const averageJourneyProgress =
       </Suspense>
       {/* إشعارات الموبايل: للطالب نفسه بس، مش في عرض الأدمن لصفحته. */}
       {!readOnly ? <StudentPushPrompt /> : null}
+      {/* المشاهدة دون اتصال: طلب التفعيل على الواتساب، أو «محاضراتي أوفلاين» لو الاشتراك مفعّل. */}
+      {!readOnly ? (
+        <div dir="rtl" className="mx-auto mt-3 flex w-full max-w-6xl justify-start px-4">
+          <OfflineRequestButton />
+        </div>
+      ) : null}
       <section className="border-b border-[#C9D4DF] bg-[#DCE7F2]">
         <StudentStatistics
   data={statistics}

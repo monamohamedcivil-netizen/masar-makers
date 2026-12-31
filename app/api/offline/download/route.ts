@@ -2,14 +2,26 @@ import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { createAdminClient } from "@/lib/supabase/server";
-import { checkOfflineDevice, getOfflineTestLibrary, getOfflineTrialViewer } from "@/lib/offline/server";
+import {
+  bunnyLibraryFetch,
+  checkOfflineDevice,
+  entitledLessons,
+  getOfflineLessonsLibrary,
+  getOfflineTestLibrary,
+  getOfflineViewer,
+  loadOfflineSubscription,
+  normalizeDeviceKind,
+  subscriptionIsActive,
+  type OfflineLibrary,
+} from "@/lib/offline/server";
 
 export const dynamic = "force-dynamic";
 
 /*
- * تجهيز تنزيل محاضرة للمشاهدة دون اتصال (تجربة منى 31/12/2026).
- * POST { guid, deviceId, deviceLabel }
- * - جهاز واحد بس لكل حساب.
+ * تجهيز تنزيل محاضرة للمشاهدة دون اتصال (منى 31/12/2026).
+ * POST { id, kind: "lesson" | "trial", deviceId, deviceLabel, deviceKind }
+ * - lesson: محاضرة من اشتراك الطالب (مكتبة الأوفلاين). trial: فيديو من مكتبة التجربة (للأدمن).
+ * - جهاز واحد بس لكل حساب، ومن نوع الجهاز المحدد في الاشتراك (موبايل / كمبيوتر).
  * - بيقرا قائمة مقاطع جودة 720p من Bunny، ويختار 3 مقاطع (كل مقطع ثواني قليلة) تتكرر في آخر ربع المحاضرة
  *   (مش في آخر دقيقة). الترتيب ده بيتخزن على جهاز الطالب كده، فالنسخة نفسها فيها البصمة،
  *   وبيتسجل في offline_downloads علشان لو اتسربت نعرف هي نسخة مين.
@@ -78,20 +90,57 @@ function chooseRepeats(segments: Segment[]) {
 }
 
 export async function POST(request: Request) {
-  const viewer = await getOfflineTrialViewer();
-  if (!viewer) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
-  const library = getOfflineTestLibrary();
-  if (!library) return NextResponse.json({ error: "LIBRARY_NOT_CONFIGURED" }, { status: 503 });
+  const viewer = await getOfflineViewer();
+  if (!viewer) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
 
-  const body = (await request.json().catch(() => ({}))) as { guid?: string; deviceId?: string; deviceLabel?: string };
-  const guid = String(body.guid ?? "");
+  const body = (await request.json().catch(() => ({}))) as {
+    id?: string;
+    kind?: "lesson" | "trial";
+    deviceId?: string;
+    deviceLabel?: string;
+    deviceKind?: string;
+  };
+  const id = String(body.id ?? "");
   const deviceId = String(body.deviceId ?? "");
-  if (!/^[0-9a-f-]{36}$/i.test(guid) || !/^[a-zA-Z0-9-]{16,80}$/.test(deviceId)) {
+  const deviceKind = normalizeDeviceKind(body.deviceKind);
+  const deviceLabel = String(body.deviceLabel ?? "").slice(0, 120) || null;
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[a-zA-Z0-9-]{16,80}$/.test(deviceId)) {
     return NextResponse.json({ error: "BAD_REQUEST" }, { status: 400 });
   }
 
-  const device = await checkOfflineDevice(viewer.userId, deviceId, String(body.deviceLabel ?? "").slice(0, 120) || null, true);
-  if (device !== "ok") return NextResponse.json({ error: "OTHER_DEVICE" }, { status: 409 });
+  let library: OfflineLibrary | null;
+  let guid: string;
+  let title: string;
+  let courseTitle = "";
+  let lessonId: string | null = null;
+
+  if (body.kind === "trial") {
+    // تجربة الأدمن على مكتبة Masar Test.
+    if (!viewer.isAdmin) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+    library = getOfflineTestLibrary();
+    if (!library) return NextResponse.json({ error: "LIBRARY_NOT_CONFIGURED" }, { status: 503 });
+    const device = await checkOfflineDevice(viewer.userId, deviceId, deviceLabel, true, deviceKind, null);
+    if (device !== "ok") return NextResponse.json({ error: "OTHER_DEVICE" }, { status: 409 });
+    guid = id;
+    const video = (await bunnyLibraryFetch(library, `/videos/${guid}`).catch(() => null)) as { title?: string } | null;
+    title = String(video?.title ?? "").replace(/\.mp4$/i, "") || "محاضرة";
+    courseTitle = "تجربة — Masar Test";
+  } else {
+    // محاضرة من اشتراك الطالب.
+    const sub = await loadOfflineSubscription(viewer.userId);
+    if (!sub || !subscriptionIsActive(sub)) return NextResponse.json({ error: "NO_SUBSCRIPTION" }, { status: 403 });
+    const lesson = (await entitledLessons(sub)).find((item) => item.id === id);
+    if (!lesson) return NextResponse.json({ error: "NOT_IN_SUBSCRIPTION" }, { status: 403 });
+    library = getOfflineLessonsLibrary();
+    if (!library || !lesson.videoId) return NextResponse.json({ error: "NOT_AVAILABLE_YET" }, { status: 409 });
+    const device = await checkOfflineDevice(viewer.userId, deviceId, deviceLabel, true, deviceKind, sub.device_kind);
+    if (device === "wrong_kind") return NextResponse.json({ error: "WRONG_KIND", deviceKind: sub.device_kind }, { status: 409 });
+    if (device !== "ok") return NextResponse.json({ error: "OTHER_DEVICE" }, { status: 409 });
+    guid = lesson.videoId;
+    title = lesson.title;
+    courseTitle = lesson.courseTitle;
+    lessonId = lesson.id;
+  }
 
   let segments: Segment[];
   try {
@@ -110,15 +159,6 @@ export async function POST(request: Request) {
     if (repeats.includes(index)) order.push(index);
   });
 
-  const { data: video } = await fetch(`https://video.bunnycdn.com/library/${library.libraryId}/videos/${guid}`, {
-    headers: { Accept: "application/json", AccessKey: library.apiKey },
-    cache: "no-store",
-  })
-    .then((response) => (response.ok ? response.json() : null))
-    .then((json) => ({ data: json as { title?: string } | null }))
-    .catch(() => ({ data: null }));
-  const title = String(video?.title ?? "").replace(/\.mp4$/i, "") || "محاضرة";
-
   const { data: record } = await createAdminClient()
     .from("offline_downloads")
     .insert({
@@ -127,6 +167,7 @@ export async function POST(request: Request) {
       library_id: library.libraryId,
       video_guid: guid,
       video_title: title,
+      lesson_id: lessonId,
       segment_count: segments.length,
       repeat_positions: repeats,
     })
@@ -134,7 +175,7 @@ export async function POST(request: Request) {
     .single();
 
   return NextResponse.json(
-    { downloadId: record?.id ?? null, guid, title, segments, order },
+    { downloadId: record?.id ?? null, guid: id, lessonId, title, courseTitle, segments, order },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

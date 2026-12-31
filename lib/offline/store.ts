@@ -10,9 +10,18 @@ const DB_NAME = "mm-offline";
 const DB_VERSION = 1;
 
 export type OfflineStudent = { name: string; email: string; code: string };
-export type OfflineLicense = { expiresAt: number; lastSeen: number; serverTime: number; student: OfflineStudent };
+export type OfflineLicense = {
+  expiresAt: number;
+  lastSeen: number;
+  serverTime: number;
+  student: OfflineStudent;
+  /** المحاضرات المسموحة في الاشتراك الحالي (null = من غير قيود، للتجربة). */
+  allowedLessonIds: string[] | null;
+};
 export type OfflineVideo = {
-  guid: string;
+  guid: string; // مفتاح التخزين: رقم المحاضرة (أو رقم فيديو التجربة)
+  lessonId?: string | null;
+  courseTitle?: string;
   title: string;
   downloadedAt: number;
   durations: number[]; // مدة كل مقطع بترتيب التخزين (فيه المقاطع المكررة)
@@ -59,6 +68,14 @@ export async function getDeviceId(): Promise<string> {
   return id;
 }
 
+/** موبايل ولا كمبيوتر (الآيباد بيتحسب موبايل). */
+export function deviceKind(): "mobile" | "desktop" {
+  const ua = navigator.userAgent;
+  if (/android|iphone|ipad|ipod/i.test(ua)) return "mobile";
+  if (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1) return "mobile";
+  return "desktop";
+}
+
 export function deviceLabel() {
   const ua = navigator.userAgent;
   if (/iphone|ipad/i.test(ua)) return "iPhone / iPad";
@@ -73,7 +90,12 @@ export async function getLicense() {
   return get<OfflineLicense>("state", "license");
 }
 
-export async function saveLicense(input: { expiresAt: number; serverTime: number; student: OfflineStudent }) {
+export async function saveLicense(input: {
+  expiresAt: number;
+  serverTime: number;
+  student: OfflineStudent;
+  allowedLessonIds: string[] | null;
+}) {
   const old = await getLicense();
   const lastSeen = Math.max(old?.lastSeen ?? 0, input.serverTime, Date.now());
   await put("state", "license", { ...input, lastSeen } satisfies OfflineLicense);
@@ -95,6 +117,13 @@ export async function checkLicense(): Promise<LicenseState> {
   // «الوقت» عندنا هو الأكبر بين ساعة الجهاز وآخر وقت شافه التطبيق (اللي بيزيد مع كل مشاهدة).
   if (Math.max(now, license.lastSeen) > license.expiresAt) return { ok: false, reason: "expired", license };
   return { ok: true, license };
+}
+
+/** المحاضرة دي مفعّلة في الاشتراك الحالي؟ (اللي مش مفعّلة بتفضل على الجهاز مقفولة). */
+export function videoAllowed(video: OfflineVideo, license: OfflineLicense | undefined | null) {
+  if (!license) return false;
+  if (license.allowedLessonIds === null || license.allowedLessonIds === undefined) return true;
+  return !!video.lessonId && license.allowedLessonIds.includes(video.lessonId);
 }
 
 /** بيتنادى أثناء التشغيل: مدة المشاهدة بتتحسب حتى لو ساعة الجهاز واقفة. */
@@ -123,7 +152,14 @@ async function videoKey(guid: string, create: boolean): Promise<CryptoKey | unde
   return key;
 }
 
-type Plan = { guid: string; title: string; segments: Array<{ url: string; duration: number }>; order: number[] };
+type Plan = {
+  guid: string;
+  lessonId?: string | null;
+  courseTitle?: string;
+  title: string;
+  segments: Array<{ url: string; duration: number }>;
+  order: number[];
+};
 
 async function fetchSegment(url: string): Promise<ArrayBuffer> {
   try {
@@ -143,7 +179,8 @@ export async function downloadVideo(plan: Plan, onProgress: (done: number, total
   const durations = plan.order.map((index) => plan.segments[index]?.duration ?? 0);
   const repeatPositions = plan.order.flatMap((index, position) => (position > 0 && plan.order[position - 1] === index ? [position] : []));
   let bytes = 0;
-  await put("videos", plan.guid, { guid: plan.guid, title: plan.title, downloadedAt: Date.now(), durations, repeatPositions, complete: false, bytes } satisfies OfflineVideo);
+  const meta = { guid: plan.guid, lessonId: plan.lessonId ?? null, courseTitle: plan.courseTitle ?? "", title: plan.title };
+  await put("videos", plan.guid, { ...meta, downloadedAt: Date.now(), durations, repeatPositions, complete: false, bytes } satisfies OfflineVideo);
 
   const cache = new Map<number, ArrayBuffer>();
   for (let position = 0; position < plan.order.length; position += 1) {
@@ -158,7 +195,7 @@ export async function downloadVideo(plan: Plan, onProgress: (done: number, total
     bytes += data.byteLength;
     onProgress(position + 1, plan.order.length);
   }
-  await put("videos", plan.guid, { guid: plan.guid, title: plan.title, downloadedAt: Date.now(), durations, repeatPositions, complete: true, bytes } satisfies OfflineVideo);
+  await put("videos", plan.guid, { ...meta, downloadedAt: Date.now(), durations, repeatPositions, complete: true, bytes } satisfies OfflineVideo);
 }
 
 export async function readChunk(guid: string, position: number): Promise<ArrayBuffer> {
