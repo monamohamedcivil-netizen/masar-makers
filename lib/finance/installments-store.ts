@@ -13,6 +13,7 @@ import {
   type FinanceRates,
 } from "@/lib/finance/shared";
 import {
+  riyadhDateIso,
   sanitizeInstallments,
   type InstallmentItem,
   type PaymentPlan,
@@ -128,7 +129,13 @@ export async function writeInstallments(
       updated_at: now,
     };
     if (item.status === "paid") {
-      patch.paid_at = old?.status === "paid" ? old.paid_at ?? now : now;
+      // تاريخ الدفع الفعلي: اللي الأدمن اختاره، وإلا القديم، وإلا دلوقتي.
+      const oldPaid = old?.status === "paid" && old.paid_at ? String(old.paid_at) : null;
+      if (item.paid_at && (!oldPaid || riyadhDateIso(oldPaid) !== item.paid_at)) {
+        patch.paid_at = new Date(`${item.paid_at}T12:00:00+03:00`).toISOString();
+      } else {
+        patch.paid_at = oldPaid ?? now;
+      }
     } else {
       patch.paid_at = null;
     }
@@ -212,7 +219,7 @@ export async function loadInstallments(admin: Admin, paymentIds: string[]): Prom
       due_date: String(r.due_date).slice(0, 10),
       amount: Number(r.amount),
       status: r.status as InstallmentItem["status"],
-      paid_at: r.paid_at ? String(r.paid_at) : null,
+      paid_at: r.paid_at ? riyadhDateIso(String(r.paid_at)) : null,
       late_stage: ln && ["active", "suspended"].includes(ln.status) ? ln.stage : null,
       late_status: ln?.status ?? null,
     };

@@ -6,6 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 import {
   addMonths,
   PAYMENT_PLAN_LABELS,
+  riyadhDateIso,
   splitInstallments,
   sumInstallments,
   type InstallmentItem,
@@ -150,6 +151,7 @@ export default function InstallmentsEditor({
                   <th className="px-1 py-1">تاريخ القسط</th>
                   <th className="px-1 py-1">القيمة ({currency})</th>
                   <th className="px-1 py-1">مدفوع</th>
+                  <th className="px-1 py-1">تاريخ الدفع الفعلي</th>
                   <th className="px-1 py-1" />
                 </tr>
               </thead>
@@ -182,7 +184,9 @@ export default function InstallmentsEditor({
                           type="checkbox"
                           checked={it.status === "paid"}
                           disabled={disabled}
-                          onChange={(e) => update(i, { status: e.target.checked ? "paid" : "pending" })}
+                          onChange={(e) =>
+                            update(i, e.target.checked ? { status: "paid", paid_at: it.paid_at || riyadhDateIso() } : { status: "pending", paid_at: null })
+                          }
                           className="h-4 w-4 accent-emerald-600"
                         />
                         {it.status === "paid" ? "✓ مدفوع" : "لم يُدفع"}
@@ -192,6 +196,19 @@ export default function InstallmentsEditor({
                           ⚠ {LATE_LABEL[it.late_stage] ?? `تنبيه ${it.late_stage}`}
                         </span>
                       ) : null}
+                    </td>
+                    <td className="w-36 px-1 py-1">
+                      {it.status === "paid" ? (
+                        <input
+                          type="date"
+                          value={String(it.paid_at ?? "").slice(0, 10)}
+                          disabled={disabled}
+                          onChange={(e) => update(i, { paid_at: e.target.value || riyadhDateIso() })}
+                          className={inputClass}
+                        />
+                      ) : (
+                        <span className="text-[11px] font-bold text-slate-300">—</span>
+                      )}
                     </td>
                     <td className="px-1 py-1">
                       <button

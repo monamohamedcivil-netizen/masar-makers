@@ -70,12 +70,15 @@ export function sanitizeInstallments(input: unknown): InstallmentItem[] {
       const amount = Number(r.amount);
       if (!DATE_RE.test(due) || !Number.isFinite(amount) || amount < 0) return null;
       const status: InstallmentStatus = r.status === "paid" ? "paid" : "pending";
+      // تاريخ الدفع الفعلي (YYYY-MM-DD) للأقساط المدفوعة.
+      const paidDate = String(r.paid_at ?? "").slice(0, 10);
       return {
         id: typeof r.id === "string" && r.id ? r.id : null,
         seq: 0,
         due_date: due,
         amount: Math.round(amount * 100) / 100,
         status,
+        paid_at: status === "paid" && DATE_RE.test(paidDate) ? paidDate : null,
       } as InstallmentItem;
     })
     .filter((x): x is InstallmentItem => x !== null)
@@ -83,3 +86,11 @@ export function sanitizeInstallments(input: unknown): InstallmentItem[] {
     .sort((a, b) => a.due_date.localeCompare(b.due_date))
     .map((x, i) => ({ ...x, seq: i + 1 }));
 }
+
+/** تاريخ اليوم بتوقيت السعودية (YYYY-MM-DD). */
+export function riyadhDateIso(value: string | number | Date = Date.now()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
+}
+
+/** ملخص الأقساط لزرار «أقساط» في جدول المدفوعات. */
+export type InstallmentSummary = { paid: number; total: number; nextDue: string | null; late: boolean };
