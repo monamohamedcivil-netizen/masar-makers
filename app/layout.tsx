@@ -26,6 +26,9 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Masar Makers",
+  // اسم التطبيق لما يتثبت: «Masar Makers» في كل مكان (منى 31/12/2026).
+  applicationName: "Masar Makers",
+  appleWebApp: { capable: true, title: "Masar Makers", statusBarStyle: "default" },
   description:
     "Masar Makers is a professional learning platform for transportation engineering, BIM, and infrastructure. Build your career through real projects and expert-led learning journeys.",
   // أيقونة الشاشة الرئيسية على iPhone (أندرويد بياخدها من manifest)

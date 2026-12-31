@@ -199,7 +199,7 @@ export default function RootClientShell({
         <MonthlyDrawOverlay />
       ) : null}
 
-      {/* «ثبّت التطبيق» على الموبايل: مش في لوحة التحكم ولا صفحات الهبوط ولا الشهادات. */}
+      {/* «ثبّت التطبيق» على الموبايل والكمبيوتر: مش في لوحة التحكم ولا صفحات الهبوط ولا الشهادات. */}
       {!isLandingRoute && !pathname.startsWith("/admin") && !isCleanCertificateRoute(pathname) ? (
         <InstallAppPrompt />
       ) : null}
