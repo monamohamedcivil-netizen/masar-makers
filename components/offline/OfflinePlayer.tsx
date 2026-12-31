@@ -118,7 +118,22 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
             (Base.prototype as unknown as { load: (...a: unknown[]) => void }).load.call(this, context, config, callbacks);
             return;
           }
-          const self = this as unknown as { stats: { loading: { start: number; first: number; end: number }; loaded: number; total: number } };
+          type Stats = { loading: { start: number; first: number; end: number }; parsing: { start: number; end: number }; buffering: { start: number; first: number; end: number }; loaded: number; total: number; aborted: boolean; retry: number; chunkCount: number; bwEstimate: number };
+          const self = this as unknown as { stats?: Stats };
+          // نسخ hls.js المختلفة: لو مفيش stats جاهزة نعملها بنفس شكلها.
+          if (!self.stats || !self.stats.loading) {
+            self.stats = {
+              loading: { start: 0, first: 0, end: 0 },
+              parsing: { start: 0, end: 0 },
+              buffering: { start: 0, first: 0, end: 0 },
+              loaded: 0,
+              total: 0,
+              aborted: false,
+              retry: 0,
+              chunkCount: 0,
+              bwEstimate: 0,
+            };
+          }
           const stats = self.stats;
           const now = performance.now();
           stats.loading.start = now;
@@ -138,11 +153,20 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
           const position = Number(context.url.split("/").pop()?.replace(".ts", ""));
           readChunk(video.guid, position)
             .then(finish)
-            .catch(() => callbacks.onError({ code: 404, text: "CHUNK_MISSING" }, context, null, stats));
+            .catch((error) => {
+              console.error("OFFLINE CHUNK FAILED", position, error);
+              callbacks.onError({ code: 404, text: "CHUNK_MISSING" }, context, null, stats);
+            });
         }
       }
 
       hls = new Hls({ loader: OfflineLoader, enableWorker: true, maxBufferLength: 30 });
+      // أي خطأ في التشغيل بيظهر في الكونسول، والخطأ اللي بيوقف التشغيل بيظهر للطالب كمان.
+      hls.on(Hls.Events.ERROR, (_event: unknown, data: unknown) => {
+        const info = data as { fatal?: boolean; type?: string; details?: string; error?: { message?: string } };
+        console.error("OFFLINE PLAYER ERROR", info?.type, info?.details, info?.error?.message ?? "", data);
+        if (info?.fatal) setError(`تعذّر تشغيل المحاضرة (${info.details ?? info.type ?? "خطأ"}).`);
+      });
       hls.loadSource(`${FAKE_HOST}/${video.guid}/index.m3u8`);
       hls.attachMedia(media);
     })();
