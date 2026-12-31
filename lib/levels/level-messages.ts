@@ -29,7 +29,7 @@ export function levelMessageText(kind: LevelMessageKind, input: { firstName: str
   const next = nextLevelFor(level, points);
   const nextLine = next
     ? `ويتبقى لك ${next.remaining} نقطة للوصول إلى مستوى ${next.name}.`
-    : "لقد بلغت أعلى مستويات الاحتراف على المنصة، وأصبحت قدوة لزملائك.";
+    : "أصبحت قدوة لزملائك، ونتطلع إلى مواصلة المسيرة معك.";
 
   if (kind === "levelup") {
     return {
@@ -48,7 +48,7 @@ export function levelMessageText(kind: LevelMessageKind, input: { firstName: str
   let body: string[];
   if (!next) {
     body = [
-      `نستقبل عام 2027 ونحن فخورون بما حققته معنا؛ فقد بلغت مستوى ${level} بعد أن جمعت ${points} نقطة، وهو أعلى مستويات الاحتراف على المنصة.`,
+      `نستقبل عام 2027 ونحن فخورون بما حققته معنا؛ فقد بلغت مستوى ${level} بعد أن جمعت ${points} نقطة.`,
       "أصبحت قدوة لزملائك، ونتطلع إلى مواصلة المسيرة معك هذا العام.",
     ];
   } else if (points <= 0) {
@@ -179,11 +179,13 @@ export async function loadLevelProfiles(db: DB, userIds: string[]) {
 }
 
 /*
- * بيتنادى بعد حساب المستوى (صفحة الطالب أو جدول الطلاب) من غير أي جدولة:
+ * بيتنادى بعد حساب المستوى: صفحة الطالب، أو جدول الطلاب، أو التحقق الشهري يوم 1 الساعة 10 الصبح:
  * - يحدّث profiles.masar_level لو اتغير.
  * - لو الطالب طلع مستوى أعلى من آخر تهنئة (وبعد Explorer)، يبعت التهنئة مرة واحدة.
  *   الحسابات اللي آخر تهنئة عندها فاضية (قبل رسالة السنة الجديدة) بيتحدّث مستواها بس من غير تهنئة.
  */
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export async function syncMasarLevels(entries: Array<{ userId: string; level: MasarLevelName; points: number }>) {
   if (entries.length === 0) return;
   const db = createAdminClient();
@@ -223,5 +225,6 @@ export async function syncMasarLevels(entries: Array<{ userId: string; level: Ma
       level: entry.level,
       points: entry.points,
     });
+    await pause(500); // حد Resend حوالي طلبين في الثانية.
   }
 }

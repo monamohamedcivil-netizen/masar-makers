@@ -64,7 +64,7 @@ export default function LevelBadgeModal({ level, points }: { level: string; poin
           جمعت {points} نقطة في رحلتك على منصة Masar Makers.{" "}
           {next
             ? `يتبقى لك ${next.remaining} نقطة للوصول إلى مستوى ${next.name}.`
-            : "لقد بلغت أعلى مستويات الاحتراف على المنصة، وأصبحت قدوة لزملائك."}
+            : "أصبحت قدوة لزملائك، ونتطلع إلى مواصلة المسيرة معك."}
         </p>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">

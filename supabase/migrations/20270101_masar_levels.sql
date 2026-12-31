@@ -4,11 +4,12 @@
 -- 2) profiles.masar_level_congratulated: آخر مستوى اتبعتت عليه تهنئة، علشان التهنئة ما تتكررش.
 --    الحسابات الحالية بتفضل فاضية لحد رسالة السنة الجديدة (1/1/2027 الساعة 10 الصبح بتوقيت السعودية)،
 --    والحسابات الجديدة بتبدأ بـ Explorer.
--- 3) رسالة السنة الجديدة لمرة واحدة: إشعار وإيميل لكل طالب بمستواه وتشجيع للمستوى اللي بعده.
+-- 3) تحقق شهري يوم 1 من كل شهر الساعة 10 الصبح بتوقيت السعودية: أي طالب اترقّى ولسه ما وصلتوش التهنئة تتبعت له.
+--    ويوم 1/1/2027 بس: رسالة السنة الجديدة لكل طالب بمستواه وتشجيع للمستوى اللي بعده.
 --
 -- رجوع:
---   select cron.unschedule('levels-new-year');
---   drop function if exists public.levels_new_year_tick();
+--   select cron.unschedule('levels-monthly');
+--   drop function if exists public.levels_monthly_tick();
 --   delete from public.app_private_settings where key = 'levels_new_year_on';
 --   alter table public.profiles drop column if exists masar_level, drop column if exists masar_level_congratulated;
 --   (وإرجاع guard_profile_student_sensitive_updates بدون السطرين الجداد)
@@ -56,8 +57,8 @@ begin
 end;
 $function$;
 
--- رسالة السنة الجديدة: الموقع بيحسب مستوى كل طالب ويبعت. بتشتغل مرة واحدة بس (القيمة بتبقى done بعد الإرسال).
-create or replace function public.levels_new_year_tick()
+-- التحقق الشهري: الموقع بيحسب مستوى كل طالب ويبعت التهنئات الناقصة (ورسالة السنة الجديدة يوم 1/1/2027 بس).
+create or replace function public.levels_monthly_tick()
 returns void
 language plpgsql
 security definer
@@ -65,7 +66,7 @@ set search_path = public
 as $$
 begin
   perform net.http_post(
-    url := 'https://masarmakers.com/api/cron/levels-new-year',
+    url := 'https://masarmakers.com/api/cron/levels-monthly',
     headers := '{"Content-Type": "application/json"}'::jsonb,
     body := '{}'::jsonb,
     timeout_milliseconds := 280000
@@ -73,11 +74,11 @@ begin
 end;
 $$;
 
-revoke all on function public.levels_new_year_tick() from public, anon, authenticated;
+revoke all on function public.levels_monthly_tick() from public, anon, authenticated;
 
 insert into public.app_private_settings (key, value, updated_at)
 values ('levels_new_year_on', '2027-01-01', now())
 on conflict (key) do update set value = excluded.value, updated_at = now();
 
--- 1 يناير الساعة 07:00 UTC = 10 الصبح بتوقيت السعودية.
-select cron.schedule('levels-new-year', '0 7 1 1 *', 'select public.levels_new_year_tick()');
+-- يوم 1 من كل شهر الساعة 07:00 UTC = 10 الصبح بتوقيت السعودية.
+select cron.schedule('levels-monthly', '0 7 1 * *', 'select public.levels_monthly_tick()');
