@@ -15,10 +15,12 @@ interface Props {
   paymentId: string;
   studentName: string | null;
   onSaved: (payments: InstallmentPaymentPatch[]) => void;
+  /** الأقساط بعد الحفظ (لتحديث الملخص على زرار «أقساط»). */
+  onItemsSaved?: (items: InstallmentItem[]) => void;
 }
 
 /** لوحة الأقساط تحت صف الاشتراك في جدول المدفوعات. */
-export default function PaymentInstallmentsPanel({ paymentId, studentName, onSaved }: Props) {
+export default function PaymentInstallmentsPanel({ paymentId, studentName, onSaved, onItemsSaved }: Props) {
   const [loading, setLoading] = useState(true);
   const [plan, setPlan] = useState<PaymentPlan>("full");
   const [items, setItems] = useState<InstallmentItem[]>([]);
@@ -62,6 +64,7 @@ export default function PaymentInstallmentsPanel({ paymentId, studentName, onSav
       setItems(res.data.items);
       setSaved(true);
       onSaved(res.data.payments);
+      onItemsSaved?.(plan === "installments" ? res.data.items : []);
     });
   };
 

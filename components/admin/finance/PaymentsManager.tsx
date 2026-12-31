@@ -24,6 +24,7 @@ import {
 import type { FinanceData } from "@/lib/finance/queries";
 import type { InstallmentPaymentPatch } from "@/lib/actions/admin/installments";
 import PaymentInstallmentsPanel from "./PaymentInstallmentsPanel";
+import { riyadhDateIso, type InstallmentItem, type InstallmentSummary } from "@/lib/finance/installments-shared";
 import { restoreSuspendedCourse } from "@/lib/actions/admin/late-notices";
 import { applyOfferPercentToAll, saveOfferMeta } from "@/lib/actions/admin/price-table";
 import { computeOfferPerformance, riyadhDate } from "./offer-performance";
@@ -120,6 +121,8 @@ type Props = Pick<
   expenses?: FinanceExpense[];
   /** صفوف كورساتها موقوفة (يظهر جنبها زر «إرجاع الكورس»). */
   suspendedPaymentIds?: string[];
+  /** ملخص الأقساط لكل صف (المدفوع/الإجمالي، القسط الجاي، متأخر؟). */
+  installmentSummaries?: Record<string, InstallmentSummary>;
 };
 
 export default function PaymentsManager(props: Props) {
@@ -271,6 +274,30 @@ export default function PaymentsManager(props: Props) {
 
   // نظام الأقساط: لوحة مفتوحة تحت صف واحد.
   const [installmentsOpen, setInstallmentsOpen] = useState<string | null>(null);
+  const [summaries, setSummaries] = useState<Record<string, InstallmentSummary>>(props.installmentSummaries ?? {});
+
+  // بعد حفظ الأقساط: تحديث الملخص على زرار «أقساط» لكل صفوف نفس الاشتراك.
+  const applyInstallmentSummary = (paymentId: string, items: InstallmentItem[]) => {
+    const today = riyadhDateIso();
+    const pending = items.filter((it) => it.status !== "paid");
+    const summary: InstallmentSummary = {
+      paid: items.length - pending.length,
+      total: items.length,
+      nextDue: pending.map((it) => it.due_date).sort()[0] ?? null,
+      late: pending.some((it) => it.due_date < today || it.late_stage != null),
+    };
+    const base = payments.find((p) => p.id === paymentId);
+    setSummaries((prev) => {
+      const next = { ...prev };
+      for (const p of payments) {
+        if (p.id === paymentId || (base?.enrollment_id && p.enrollment_id === base.enrollment_id)) {
+          if (items.length) next[p.id] = summary;
+          else delete next[p.id];
+        }
+      }
+      return next;
+    });
+  };
   const applyInstallmentPatches = (patches: InstallmentPaymentPatch[]) => {
     const byId = new Map(patches.map((x) => [x.id, x]));
     setPayments((prev) => prev.map((p) => (byId.has(p.id) ? { ...p, ...byId.get(p.id)! } : p)));
@@ -566,16 +593,31 @@ export default function PaymentsManager(props: Props) {
                           <button
                             type="button"
                             onClick={() => setInstallmentsOpen((cur) => (cur === p.id ? null : p.id))}
-                            title="دفع كامل / أقساط"
+                            title={
+                              p.payment_plan === "installments" && summaries[p.id]
+                                ? `مدفوع ${summaries[p.id].paid} من ${summaries[p.id].total} أقساط${summaries[p.id].late ? " — فيه قسط متأخر" : ""}`
+                                : "دفع كامل / أقساط"
+                            }
                             className={`rounded-full px-2 py-0.5 text-[10px] font-black transition ${
                               p.payment_plan === "installments"
-                                ? "bg-[#07152E] text-[#F7B548]"
+                                ? summaries[p.id]?.late
+                                  ? "bg-red-600 text-white"
+                                  : "bg-[#07152E] text-[#F7B548]"
                                 : "border border-slate-200 bg-white text-slate-500 hover:border-[#F7B548]"
                             } ${installmentsOpen === p.id ? "ring-2 ring-[#F7B548]" : ""}`}
                           >
-                            {p.payment_plan === "installments" ? "أقساط" : "كامل"}
+                            {p.payment_plan === "installments" ? (
+                              summaries[p.id] ? `أقساط ${summaries[p.id].paid}/${summaries[p.id].total}` : "أقساط"
+                            ) : (
+                              "كامل"
+                            )}
                           </button>
                         )}
+                        {p.payment_plan === "installments" && summaries[p.id]?.nextDue ? (
+                          <span className={`mt-0.5 block text-[9px] font-bold ${summaries[p.id].late ? "text-red-600" : "text-slate-500"}`}>
+                            القسط الجاي {summaries[p.id].nextDue}
+                          </span>
+                        ) : null}
                         {suspendedIds.has(p.id) ? (
                           <button
                             type="button"
@@ -641,6 +683,7 @@ export default function PaymentsManager(props: Props) {
                               paymentId={p.id}
                               studentName={p.student_name}
                               onSaved={applyInstallmentPatches}
+                              onItemsSaved={(items) => applyInstallmentSummary(p.id, items)}
                             />
                           </div>
                         </td>
