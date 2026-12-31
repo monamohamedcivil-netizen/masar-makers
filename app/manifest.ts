@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Masar Makers – صناع المسار",
+    name: "Masar Makers",
     short_name: "Masar Makers",
     description: "منصة صناع المسار: رحلات احترافية لتصميم الطرق وهندسة المرور (Civil 3D • CSD • BIM • Vehicle Tracking).",
     // الطالب اللي فاتح التطبيق المتثبت بيبدأ من صفحته (لو مش مسجّل دخول المنصة بتحوّله للدخول).
