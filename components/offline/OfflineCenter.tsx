@@ -211,7 +211,7 @@ export default function OfflineCenter() {
       ) : null}
       {notice === "EXPIRED" ? (
         <p className="mt-4 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-800">
-          انتهى اشتراكك في خدمة المشاهدة دون اتصال. المحاضرات المنزّلة محفوظة على جهازك، وتعود للعمل فور التجديد.
+          انتهت فترة الاشتراك، يُرجى تجديد الاشتراك.
         </p>
       ) : null}
       {notice === "WRONG_KIND" ? (
@@ -245,7 +245,7 @@ export default function OfflineCenter() {
         ) : locked ? (
           <span className="flex items-center gap-1 text-red-700">
             <Lock className="h-4 w-4" />
-            {licenseState?.reason === "clock" ? "تاريخ الجهاز غير صحيح، اتصل بالإنترنت للتحقق." : "المحاضرات المنزّلة مقفولة، اتصل بالإنترنت للتحقق من اشتراكك."}
+            {licenseState?.reason === "clock" ? "تاريخ الجهاز غير صحيح، اتصل بالإنترنت للتحقق." : "اتصل بالإنترنت للتحقق من صلاحية اشتراكك."}
           </span>
         ) : null}
         {online ? (

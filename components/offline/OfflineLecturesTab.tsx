@@ -20,17 +20,18 @@ const KIND_LABEL = { mobile: "الهاتف", desktop: "الحاسوب" } as cons
 const fmtDate = (value: string) =>
   new Intl.DateTimeFormat("ar-EG", { day: "numeric", month: "long", year: "numeric" }).format(new Date(value));
 
-export default function OfflineLecturesTab() {
+export default function OfflineLecturesTab({ userId }: { userId?: string } = {}) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    fetch("/api/offline/catalog", { cache: "no-store" })
+    // userId: عرض الأدمن لصفحة الطالب (نفس اللي الطالب بيشوفه بالظبط).
+    fetch(`/api/offline/catalog${userId ? `?userId=${encodeURIComponent(userId)}` : ""}`, { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((data: Catalog | null) => setCatalog(data))
       .catch(() => setCatalog(null))
       .finally(() => setLoaded(true));
-  }, []);
+  }, [userId]);
 
   if (!loaded) return <div className="h-32 animate-pulse rounded-3xl bg-slate-100" />;
 
@@ -57,7 +58,7 @@ export default function OfflineLecturesTab() {
             <Download className="h-4 w-4" /> فتح صفحة التنزيل
           </Link>
         ) : (
-          <OfflineRequestButton />
+          <OfflineRequestButton userId={userId} />
         )}
       </div>
 
@@ -96,7 +97,7 @@ export default function OfflineLecturesTab() {
         </>
       ) : sub?.status === "expired" ? (
         <p className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm font-bold leading-7 text-amber-900">
-          انتهى اشتراكك في خدمة المشاهدة دون اتصال. المحاضرات المنزّلة محفوظة على جهازك، وتعود للعمل فور التجديد.
+          انتهت فترة الاشتراك، يُرجى تجديد الاشتراك.
         </p>
       ) : (
         <ul className="mt-4 space-y-1 text-sm font-bold leading-7 text-slate-600">

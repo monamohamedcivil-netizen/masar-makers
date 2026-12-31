@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 
-import { getOfflineViewer, loadOfflineSubscription, subscriptionIsActive } from "@/lib/offline/server";
+import { getOfflineViewerForRequest, loadOfflineSubscription, subscriptionIsActive } from "@/lib/offline/server";
 
 export const dynamic = "force-dynamic";
 
 /* حالة اشتراك المشاهدة دون اتصال للطالب الحالي (لزرار صفحة الطالب). */
-export async function GET() {
-  const viewer = await getOfflineViewer();
+export async function GET(request: Request) {
+  const viewer = await getOfflineViewerForRequest(request);
   if (!viewer) return NextResponse.json({ status: "none" }, { status: 401 });
   const sub = await loadOfflineSubscription(viewer.userId);
   return NextResponse.json(

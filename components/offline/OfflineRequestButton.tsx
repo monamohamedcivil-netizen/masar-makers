@@ -11,15 +11,16 @@ import { DEFAULT_WHATSAPP_NUMBER } from "@/lib/links/destinations";
  * - من غير اشتراك مفعّل: «طلب تفعيل المحاضرات أوفلاين» → رسالة واتساب جاهزة، والتفعيل يدوي من لوحة التحكم.
  * - باشتراك مفعّل: «محاضراتي أوفلاين» → صفحة التنزيل.
  */
-export default function OfflineRequestButton() {
+export default function OfflineRequestButton({ userId }: { userId?: string } = {}) {
   const [state, setState] = useState<{ status: string; name: string; email: string } | null>(null);
 
   useEffect(() => {
-    fetch("/api/offline/status", { cache: "no-store" })
+    // userId: عرض الأدمن لصفحة الطالب (بيشوف الزرار زي الطالب بالظبط).
+    fetch(`/api/offline/status${userId ? `?userId=${encodeURIComponent(userId)}` : ""}`, { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => setState(data))
       .catch(() => setState(null));
-  }, []);
+  }, [userId]);
 
   if (!state) return null;
 
