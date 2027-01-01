@@ -10,17 +10,11 @@ import { checkLicense, readChunk, touchLicense, videoAllowed, type OfflineStuden
  * مشغّل المحاضرات المنزّلة (تجربة المشاهدة دون اتصال — منى 31/12/2026).
  * - بيشغّل المقاطع المتشفرة من الجهاز عن طريق hls.js (بيتحمل من jsdelivr ويتحفظ على الجهاز مع صفحة /offline).
  * - العلامة المتحركة (الاسم + الإيميل + كود الطالب) زي مشغّل المنصة.
- * - فوق العلامة المطبوعة جنب الشعار: مربع بنفس الشكل فيه كود الطالب الحقيقي بدل الكود المخفي.
- *   العلامة المطبوعة v2 (منى 1/1/2027): صورة بحجم الفيديو كله متمددة على الفيديو في Bunny، فمكانها معروف بالظبط.
- *   المربع أصغر وتحته على خط تحت الشعار، وبدايته مستخبية ورا الشعار (بنقص مكان الشعار من المربع فيبان الشعار المطبوع).
+ * - العلامة المطبوعة على الفيديو (الشعار + «نسخة مسجلة…» + الكود المخفي بالنقاط) بتفضل زي ما هي،
+ *   من غير أي مربع فوقها (منى 1/1/2027). كود الطالب الحقيقي بيظهر في العلامة المتحركة بس.
  */
 const HLS_SRC = "https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js";
 const FAKE_HOST = "https://mmoff.local";
-
-// مكان مربع العلامة المطبوعة v2 (نسبة مئوية من الفيديو) — من /home/claude/wm/make2.py.
-const COVER = { left: 70.729, top: 87.315, width: 21.406, height: 5.37 };
-// مكان الشعار بالنسبة للمربع (بيتقص من المربع علشان المربع يبان إنه طالع من ورا الشعار).
-const COVER_LOGO_MASK = "radial-gradient(ellipse 28.345% 140.517% at 100.122% -25%, transparent 98.5%, #000 100%)";
 
 const WATERMARK_POSITIONS = [
   "left-[6%] top-[10%]",
@@ -302,36 +296,6 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
           disablePictureInPicture
           controlsList="nodownload noremoteplayback"
         />
-
-        {/* مربع الكود الحقيقي فوق الكود المخفي المطبوع (العلامة v2): غامق علشان الكلام المطبوع تحته ما يبانش */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute z-20 select-none border border-[#F7B548]/35 bg-[#07152E]/90"
-          style={{
-            left: `${COVER.left}%`,
-            top: `${COVER.top}%`,
-            width: `${COVER.width}%`,
-            height: `${COVER.height}%`,
-            borderRadius: "0.99cqw",
-            WebkitMaskImage: COVER_LOGO_MASK,
-            maskImage: COVER_LOGO_MASK,
-          }}
-        >
-          <span
-            dir={en ? "ltr" : "rtl"}
-            className="absolute whitespace-nowrap font-bold leading-none text-white/85"
-            style={{ right: "27.737%", top: "12%", fontSize: "0.885cqw" }}
-          >
-            {en ? "Registered & tracked copy" : "نسخة مسجلة باسم المشترك ومتتبَّعة"}
-          </span>
-          <span
-            dir="ltr"
-            className="absolute left-0 whitespace-nowrap text-center font-mono font-bold leading-none text-[#F7B548]/85"
-            style={{ right: "25.061%", top: "60%", fontSize: "0.677cqw" }}
-          >
-            {student.code} • masarmakers.com
-          </span>
-        </div>
 
         {/* العلامة المتحركة */}
         <div
