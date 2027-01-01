@@ -309,6 +309,7 @@ export default function MasarPassportPanel({
               subtitle:
                 isArabic ? "كيف تجمع نقاطًا أكثر" : "How to earn more points",
               badge: isArabic ? "8 طرق" : "8 Ways",
+              separated: true,
               content: (
                 <div className="[&>section]:rounded-t-none [&>section]:border-t-0">
                   <PointsRulesCard

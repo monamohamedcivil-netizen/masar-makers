@@ -244,6 +244,8 @@ function CareerPathsPanel({
           id: "offline-lectures",
           title: isArabic ? "المحاضرات دون اتصال بالإنترنت" : "Offline lectures",
           subtitle: isArabic ? "نزّل محاضراتك وشاهدها دون إنترنت" : "Download and watch without internet",
+          accent: "gold",
+          separated: true,
           content: <OfflineLecturesTab key="offline-lectures" userId={previewUserId} />,
         },
       ])}
