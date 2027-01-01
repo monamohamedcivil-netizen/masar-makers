@@ -1,10 +1,11 @@
 "use client";
 
-import { Check, Loader2, Pause, Play, RefreshCw, Save, Search, Unlink } from "lucide-react";
+import { BellRing, Check, Loader2, Pause, Play, RefreshCw, Save, Search, Unlink, X } from "lucide-react";
 import { Fragment, useMemo, useState, useTransition } from "react";
 
 import {
   activateOfflineSubscription,
+  dismissOfflineRequest,
   saveOfflineSubscription,
   stopOfflineSubscription,
   unbindOfflineDevice,
@@ -83,9 +84,27 @@ function Row({ row }: { row: OfflineAdminRow }) {
   return (
     <Fragment>
       <tr className="border-b border-slate-100 align-top">
-        <td className="sticky right-0 z-10 min-w-48 bg-white px-3 py-3">
-          <p className="text-sm font-black text-[#07152E]">{row.name}</p>
+        <td className={`sticky right-0 z-10 min-w-52 px-3 py-3 ${row.request ? "bg-amber-50" : "bg-white"}`}>
+          <p className="text-sm font-black text-[#07152E]">
+            {row.name}
+            {row.isTeam ? <span className="mr-1 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-black text-slate-500">فريق</span> : null}
+          </p>
           <p className="text-[11px] text-slate-500">{row.email}</p>
+          {row.request ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#F7B548] px-2 py-0.5 text-[10px] font-black text-[#07152E]">
+                <BellRing className="h-3 w-3" /> طلب تفعيل · {fmtDate(row.request.at)}
+              </span>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() => run(() => dismissOfflineRequest(row.userId), "اتجاهل الطلب ✓")}
+                className="inline-flex items-center gap-0.5 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-black text-slate-600 hover:border-red-300 hover:text-red-600 disabled:opacity-50"
+              >
+                <X className="h-3 w-3" /> تجاهل الطلب
+              </button>
+            </div>
+          ) : null}
         </td>
         <td className="px-2 py-3">
           <select value={draft.mode} onChange={(e) => set({ mode: e.target.value as Draft["mode"] })} className={inputClass}>

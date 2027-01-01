@@ -52,6 +52,10 @@ export default function OfflineRequestButton({ userId }: { userId?: string } = {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={() => {
+        // تسجيل الطلب (بيظهر في أول جدول الاشتراكات الأوفلاين + إشعار للإدارة). مش في عرض الأدمن.
+        if (!userId) void fetch("/api/offline/request", { method: "POST", keepalive: true }).catch(() => undefined);
+      }}
       className="inline-flex items-center gap-2 rounded-2xl bg-[#F7B548] px-5 py-3 text-sm font-black text-[#07152E] shadow-sm hover:brightness-95"
     >
       <MessageCircle className="h-4 w-4" /> طلب تفعيل المحاضرات أوفلاين

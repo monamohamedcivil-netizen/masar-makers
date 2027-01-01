@@ -38,7 +38,18 @@ export type OfflineAdminRow = {
     paidOn: string | null;
   } | null;
   device: { label: string | null; kind: string | null } | null;
+  /** طلب تفعيل من الطالب لسه ما اتفعلش ولا اتجاهل. */
+  request: { at: string } | null;
+  isTeam: boolean;
 };
+
+function pendingRequest(sub: Record<string, unknown> | undefined, status: string): { at: string } | null {
+  if (!sub?.requested_at || status === "active") return null;
+  const at = String(sub.requested_at);
+  const dismissed = sub.request_dismissed_at ? String(sub.request_dismissed_at) : null;
+  if (dismissed && new Date(dismissed).getTime() >= new Date(at).getTime()) return null;
+  return { at };
+}
 
 type Result<T = undefined> = { success: true; data?: T } | { success: false; message: string };
 
@@ -58,17 +69,33 @@ export async function getOfflineAdminRows(): Promise<OfflineAdminRow[]> {
   const paid = ((enrollments ?? []) as Array<{ user_id: string; course_id: string; journey_type: string | null }>).filter(
     (e) => e.user_id && e.course_id && PAID_JOURNEYS.has(String(e.journey_type ?? "").toLowerCase()),
   );
-  const userIds = [...new Set(paid.map((e) => e.user_id))];
-  const courseIds = [...new Set(paid.map((e) => e.course_id))];
+  // كل الحسابات اللي ليها اشتراك مدفوع، + حسابات الأدمن والفريق و MM Team (منى 1/1/2027)،
+  // + أي حد ضغط «طلب تفعيل المحاضرات أوفلاين».
+  const [{ data: teamRows }, { data: subRows }] = await Promise.all([
+    admin.from("profiles").select("id").or("is_internal.eq.true,is_mm_team.eq.true,role.in.(admin,super_admin)"),
+    admin.from("offline_subscriptions").select("user_id"),
+  ]);
+  const teamIds = new Set(((teamRows ?? []) as Array<{ id: string }>).map((row) => row.id));
+  const userIds = [
+    ...new Set([
+      ...paid.map((e) => e.user_id),
+      ...teamIds,
+      ...((subRows ?? []) as Array<{ user_id: string }>).map((row) => row.user_id),
+    ]),
+  ];
   if (userIds.length === 0) return [];
 
+  // حسابات الفريق من غير اشتراكات: كل الكورسات متاحة لهم.
+  const { data: allCourses } = await admin.from("courses").select("id,title");
+  const allCourseIds = ((allCourses ?? []) as Array<{ id: string }>).map((c) => c.id);
+
   const [{ data: profiles }, { data: courses }, { data: lessons }, { data: subs }, { data: devices }] = await Promise.all([
-    admin.from("profiles").select("id,full_name,email,role,is_internal").in("id", userIds),
-    admin.from("courses").select("id,title").in("id", courseIds),
+    admin.from("profiles").select("id,full_name,email,role,is_internal,is_mm_team").in("id", userIds),
+    Promise.resolve({ data: allCourses }),
     admin
       .from("lessons")
       .select("id,title,title_ar,course_id,course_part,sort_order")
-      .in("course_id", courseIds)
+      .in("course_id", allCourseIds)
       .eq("status", "published")
       .order("sort_order", { ascending: true }),
     admin.from("offline_subscriptions").select("*").in("user_id", userIds),
@@ -87,13 +114,17 @@ export async function getOfflineAdminRows(): Promise<OfflineAdminRow[]> {
   const deviceByUser = new Map(((devices ?? []) as Array<Record<string, unknown>>).map((d) => [String(d.user_id), d]));
 
   const rows: OfflineAdminRow[] = [];
-  for (const profile of (profiles ?? []) as Array<{ id: string; full_name: string | null; email: string | null; role: string | null; is_internal: boolean | null }>) {
-    if (profile.is_internal === true || ["admin", "super_admin"].includes(String(profile.role ?? ""))) continue;
+  for (const profile of (profiles ?? []) as Array<{ id: string; full_name: string | null; email: string | null; role: string | null; is_internal: boolean | null; is_mm_team: boolean | null }>) {
+    const isTeam = teamIds.has(profile.id);
 
     // الكورسات المتاحة: كل مستوى الطالب مشترك فيه = اختيار.
     const options: OfflineCourseOption[] = [];
     const lessonOptions: OfflineLessonOption[] = [];
-    for (const enrollment of paid.filter((e) => e.user_id === profile.id)) {
+    const ownEnrollments = paid.filter((e) => e.user_id === profile.id);
+    // حسابات الفريق من غير اشتراكات: كل الكورسات كأنها «متكاملة».
+    const enrollmentsForOptions =
+      ownEnrollments.length || !isTeam ? ownEnrollments : allCourseIds.map((courseId) => ({ user_id: profile.id, course_id: courseId, journey_type: "integrated" }));
+    for (const enrollment of enrollmentsForOptions) {
       const title = courseTitle.get(enrollment.course_id) ?? "كورس";
       const courseLessons = lessonsByCourse.get(enrollment.course_id) ?? [];
       const hasParts = courseLessons.some((l) => l.course_part === "fundamentals" || l.course_part === "advanced");
@@ -115,9 +146,8 @@ export async function getOfflineAdminRows(): Promise<OfflineAdminRow[]> {
         });
       }
     }
-    if (options.length === 0) continue;
-
     const sub = subByUser.get(profile.id);
+    if (options.length === 0 && !sub) continue;
     const device = deviceByUser.get(profile.id);
     const expiresAt = sub?.expires_at ? String(sub.expires_at) : null;
     type Status = NonNullable<OfflineAdminRow["subscription"]>["status"];
@@ -144,9 +174,18 @@ export async function getOfflineAdminRows(): Promise<OfflineAdminRow[]> {
           }
         : null,
       device: device ? { label: device.device_label ? String(device.device_label) : null, kind: device.device_kind ? String(device.device_kind) : null } : null,
+      request: pendingRequest(sub, status),
+      isTeam,
     });
   }
-  return rows.sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  // الطلبات الجديدة الأول (الأحدث فوق)، وبعدها المفعّل، وبعدها الباقي بالاسم.
+  const rank = (row: OfflineAdminRow) => (row.request ? 0 : row.subscription?.status === "active" ? 1 : 2);
+  return rows.sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      (a.request && b.request ? b.request.at.localeCompare(a.request.at) : 0) ||
+      a.name.localeCompare(b.name, "ar"),
+  );
 }
 
 export type OfflineSubscriptionInput = {
@@ -248,6 +287,7 @@ export async function activateOfflineSubscription(userId: string, input: Offline
       starts_at: startsAt.toISOString(),
       expires_at: expiresAt.toISOString(),
       renewal_reminded_at: null,
+      request_dismissed_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     });
     if (error) throw new Error(error.message);
@@ -304,6 +344,22 @@ export async function unbindOfflineDevice(userId: string): Promise<Result> {
   try {
     await requireAdmin();
     const { error } = await createAdminClient().from("offline_devices").delete().eq("user_id", userId);
+    if (error) throw new Error(error.message);
+    revalidatePath("/admin/students/enrollment-requests/offline");
+    return { success: true };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+/** تجاهل طلب التفعيل (الطالب ما اتفقش على الاشتراك): الطلب بيختفي من أول القائمة. */
+export async function dismissOfflineRequest(userId: string): Promise<Result> {
+  try {
+    await requireAdmin();
+    const { error } = await createAdminClient()
+      .from("offline_subscriptions")
+      .update({ request_dismissed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      .eq("user_id", userId);
     if (error) throw new Error(error.message);
     revalidatePath("/admin/students/enrollment-requests/offline");
     return { success: true };
