@@ -12,10 +12,8 @@ import {
   useState,
 } from "react";
 
-import {
-  getPublicMonthlyDrawState,
-  type PublicMonthlyDrawState,
-} from "@/lib/public/monthly-draws";
+import { fetchPublicDrawState } from "@/lib/public/monthly-draw-client";
+import type { PublicMonthlyDrawState } from "@/lib/public/monthly-draws";
 
 type Locale = "ar" | "en";
 
@@ -141,7 +139,7 @@ export default function HomeMonthlyDrawStatus({
     useCallback(async () => {
       try {
         const result =
-          await getPublicMonthlyDrawState();
+          await fetchPublicDrawState();
 
         setDraw(result);
       } catch (error) {

@@ -27,10 +27,8 @@ import {
 
 import Link from "next/link";
 
-import {
-  getPublicMonthlyDrawState,
-  type PublicMonthlyDrawState,
-} from "@/lib/public/monthly-draws";
+import { fetchPublicDrawState } from "@/lib/public/monthly-draw-client";
+import type { PublicMonthlyDrawState } from "@/lib/public/monthly-draws";
 import { createClient } from "@/lib/supabase/client";
 
 type Locale = "ar" | "en";
@@ -88,6 +86,8 @@ export default function MonthlyDrawOverlay() {
   const drawRef = useRef<PublicMonthlyDrawState | null>(null);
   // فرق ساعة جهاز الزائر عن ساعة السيرفر (يُحدَّث مع كل رد لسحب حيّ) حتى لا تضيع أرقام العدّ التنازلي.
   const serverOffsetRef = useRef(0);
+  // عدد مرات فشل قراءة حالة السحب ورا بعض (للتحديث التلقائي وقت السحب).
+  const failuresRef = useRef(0);
   useEffect(() => {
     drawRef.current = draw;
   }, [draw]);
@@ -176,7 +176,9 @@ export default function MonthlyDrawOverlay() {
     useCallback(async () => {
       try {
         const next =
-          await getPublicMonthlyDrawState();
+          await fetchPublicDrawState();
+
+        failuresRef.current = 0;
 
         if (next?.serverNow) {
           const serverTime = new Date(next.serverNow).getTime();
@@ -233,6 +235,22 @@ export default function MonthlyDrawOverlay() {
           "Failed to load public monthly draw:",
           error,
         );
+
+        // وقت السحب: لو القراءة فشلت 5 مرات ورا بعض (مثلًا أثناء نشر نسخة جديدة)،
+        // الصفحة بتعمل تحديث لنفسها مرة واحدة علشان تلحق العد التنازلي (منى 1/1/2027).
+        failuresRef.current += 1;
+        const current = drawRef.current;
+        const checkAt = current?.nextCheckAt ? new Date(current.nextCheckAt).getTime() : Number.NaN;
+        const liveWindow =
+          (current !== null && current.phase !== "completed") ||
+          (Number.isFinite(checkAt) && Date.now() >= checkAt && Date.now() - checkAt < 3 * 60 * 1000);
+        if (liveWindow && failuresRef.current >= 5) {
+          const reloadKey = `mm-draw-reloaded:${current?.nextCheckAt ?? current?.drawId ?? "live"}`;
+          if (safeGetItem(reloadKey) !== "1") {
+            safeSetItem(reloadKey, "1");
+            window.location.reload();
+          }
+        }
       }
     }, []);
 
