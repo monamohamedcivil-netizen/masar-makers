@@ -5,6 +5,7 @@ import { CheckCircle2, Clock, Download, Lock, PlayCircle, RefreshCw, Smartphone,
 import { useCallback, useEffect, useState } from "react";
 
 import OfflinePlayer from "@/components/offline/OfflinePlayer";
+import { useSiteLocale } from "@/lib/i18n/use-site-locale";
 import {
   checkLicense,
   deleteVideo,
@@ -35,10 +36,10 @@ type Catalog = {
   isAdmin: boolean;
 };
 
-const KIND_LABEL = { mobile: "الهاتف", desktop: "الحاسوب" } as const;
-const fmtMb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(0)} ميجابايت`;
-const fmtDate = (ms: number | string) =>
-  new Intl.DateTimeFormat("ar-EG", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(ms));
+const KIND_LABEL = { ar: { mobile: "الهاتف", desktop: "الحاسوب" }, en: { mobile: "phone", desktop: "computer" } } as const;
+const fmtMb = (bytes: number, en: boolean) => `${(bytes / (1024 * 1024)).toFixed(0)} ${en ? "MB" : "ميجابايت"}`;
+const fmtDate = (ms: number | string, en: boolean) =>
+  new Intl.DateTimeFormat(en ? "en-GB" : "ar-EG", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(ms));
 
 /*
  * embedded: جوه تبويب «المحاضرات دون اتصال بالإنترنت» في صفحة الطالب (من غير عنوان الصفحة ورابط الرجوع).
@@ -46,6 +47,11 @@ const fmtDate = (ms: number | string) =>
  */
 export default function OfflineCenter({ embedded = false }: { embedded?: boolean } = {}) {
   const [warm, setWarm] = useState(false);
+  // اللغة من اختيار الموقع (عربي / English) — منى 1/1/2027. بتتقري من الجهاز فبتشتغل من غير إنترنت كمان.
+  const en = useSiteLocale() === "en";
+  const t = (ar: string, english: string) => (en ? english : ar);
+  const kindLabel = (kind: "mobile" | "desktop" | null, fallbackAr: string, fallbackEn: string) =>
+    kind ? KIND_LABEL[en ? "en" : "ar"][kind] : t(fallbackAr, fallbackEn);
   const [online, setOnline] = useState(true);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [downloads, setDownloads] = useState<OfflineVideo[]>([]);
@@ -165,7 +171,11 @@ export default function OfflineCenter({ embedded = false }: { embedded?: boolean
     } catch (error) {
       const code = (error as Error).message;
       if (!["OTHER_DEVICE", "WRONG_KIND"].includes(code)) {
-        setMessage(code === "NOT_AVAILABLE_YET" ? "هذه المحاضرة غير متاحة للتنزيل بعد." : "تعذّر تنزيل المحاضرة. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.");
+        setMessage(
+          code === "NOT_AVAILABLE_YET"
+            ? t("هذه المحاضرة غير متاحة للتنزيل بعد.", "This lecture is not available for download yet.")
+            : t("تعذّر تنزيل المحاضرة. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.", "Could not download the lecture. Check your internet connection and try again."),
+        );
       }
     } finally {
       setProgress((value) => {
@@ -187,13 +197,13 @@ export default function OfflineCenter({ embedded = false }: { embedded?: boolean
   const subActive = sub?.status === "active";
 
   return (
-    <div dir="rtl" className={embedded ? "text-[#07152E]" : "mx-auto max-w-4xl px-4 py-8 text-[#07152E]"}>
+    <div dir={en ? "ltr" : "rtl"} className={embedded ? "text-[#07152E]" : "mx-auto max-w-4xl px-4 py-8 text-[#07152E]"}>
       {!embedded ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-black">المحاضرات دون اتصال بالإنترنت</h1>
+          <h1 className="text-2xl font-black">{t("المحاضرات دون اتصال بالإنترنت", "Offline lectures")}</h1>
           {online ? (
             <Link href="/dashboard" className="text-sm font-bold text-[#A86A12] hover:underline">
-              العودة إلى صفحتي
+              {t("العودة إلى صفحتي", "Back to my page")}
             </Link>
           ) : null}
         </div>
@@ -204,48 +214,57 @@ export default function OfflineCenter({ embedded = false }: { embedded?: boolean
 
       <div className={`${embedded ? "" : "mt-5 "}rounded-2xl border border-[#F7B548]/50 bg-[#FFF8E7] p-4 text-sm font-bold leading-7`}>
         <p className="flex items-center gap-2">
-          <Smartphone className="h-4 w-4 shrink-0" /> يتاح التنزيل على جهاز واحد فقط (هاتف أو حاسوب). أما المشاهدة عبر الإنترنت فتظل متاحة من أي جهاز.
+          <Smartphone className="h-4 w-4 shrink-0" />{" "}
+          {t("يتاح التنزيل على جهاز واحد فقط (هاتف أو حاسوب). أما المشاهدة عبر الإنترنت فتظل متاحة من أي جهاز.", "Downloads are available on one device only (phone or computer). Online viewing stays available on any device.")}
         </p>
-        <p className="mt-1">المحاضرات مخصصة للاستخدام الشخصي فقط، وهي محمية بأنظمة مرتبطة بحسابك.</p>
-        <p className="mt-1">يُرجى فتح التطبيق مع الاتصال بالإنترنت مرة كل 7 أيام على الأقل للتحقق من صلاحية اشتراكك.</p>
-        <p className="mt-1">بدون إنترنت: افتح تطبيق Masar Makers من شاشة جهازك، وستظهر لك محاضراتك المنزّلة مباشرة.</p>
+        <p className="mt-1">{t("المحاضرات مخصصة للاستخدام الشخصي فقط، وهي محمية بأنظمة مرتبطة بحسابك.", "Lectures are for personal use only and are protected by systems linked to your account.")}</p>
+        <p className="mt-1">{t("يُرجى فتح التطبيق مع الاتصال بالإنترنت مرة كل 7 أيام على الأقل للتحقق من صلاحية اشتراكك.", "Please open the app while connected to the internet at least once every 7 days to verify your subscription.")}</p>
+        <p className="mt-1">{t("بدون إنترنت: افتح تطبيق Masar Makers من شاشة جهازك، وستظهر لك محاضراتك المنزّلة مباشرة.", "Without internet: open the Masar Makers app from your home screen, and your downloaded lectures will appear right away.")}</p>
       </div>
 
       {!online ? (
         <p className="mt-4 flex items-center gap-2 rounded-xl bg-slate-100 p-3 text-sm font-bold">
-          <WifiOff className="h-4 w-4" /> أنت غير متصل بالإنترنت، ويمكنك مشاهدة المحاضرات المنزّلة.
+          <WifiOff className="h-4 w-4" /> {t("أنت غير متصل بالإنترنت، ويمكنك مشاهدة المحاضرات المنزّلة.", "You are offline. You can watch your downloaded lectures.")}
         </p>
       ) : null}
 
       {notice === "UNAUTHENTICATED" ? (
         <p className="mt-4 rounded-xl bg-slate-100 p-4 text-sm font-bold">
-          سجّل دخولك أولًا.{" "}
+          {t("سجّل دخولك أولًا.", "Please sign in first.")}{" "}
           <Link href="/login?next=/offline" className="text-[#A86A12] underline">
-            تسجيل الدخول
+            {t("تسجيل الدخول", "Sign in")}
           </Link>
         </p>
       ) : null}
       {notice === "NO_SUBSCRIPTION" ? (
         <p className="mt-4 rounded-xl bg-slate-100 p-4 text-sm font-bold">
-          لا يوجد اشتراك مفعّل في خدمة المشاهدة دون اتصال. يمكنك طلب التفعيل من صفحتك على المنصة.
+          {t(
+            "لا يوجد اشتراك مفعّل في خدمة المشاهدة دون اتصال. يمكنك طلب التفعيل من صفحتك على المنصة.",
+            "You have no active offline viewing subscription. You can request activation from your page on the platform.",
+          )}
         </p>
       ) : null}
       {notice === "EXPIRED" ? (
         <p className="mt-4 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-800">
-          انتهت فترة الاشتراك، يُرجى تجديد الاشتراك.
+          {t("انتهت فترة الاشتراك، يُرجى تجديد الاشتراك.", "Your subscription has ended. Please renew your subscription.")}
         </p>
       ) : null}
       {notice === "WRONG_KIND" ? (
         <p className="mt-4 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-800">
-          اشتراكك مفعّل للتنزيل على {requiredKind ? KIND_LABEL[requiredKind] : "جهاز آخر"}. افتح هذه الصفحة من {requiredKind ? KIND_LABEL[requiredKind] : "الجهاز المسموح"} للتنزيل والمشاهدة.
+          {en
+            ? `Your subscription allows downloads on a ${kindLabel(requiredKind, "", "different device")}. Open this page on your ${kindLabel(requiredKind, "", "allowed device")} to download and watch.`
+            : `اشتراكك مفعّل للتنزيل على ${kindLabel(requiredKind, "جهاز آخر", "")}. افتح هذه الصفحة من ${kindLabel(requiredKind, "الجهاز المسموح", "")} للتنزيل والمشاهدة.`}
         </p>
       ) : null}
       {notice === "OTHER_DEVICE" ? (
         <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800">
-          حسابك مرتبط بجهاز آخر للتنزيل. إذا غيّرت جهازك، تواصل معنا لإلغاء ربط الجهاز القديم.
+          {t(
+            "حسابك مرتبط بجهاز آخر للتنزيل. إذا غيّرت جهازك، تواصل معنا لإلغاء ربط الجهاز القديم.",
+            "Your account is linked to another device for downloads. If you changed your device, contact us to unlink the old one.",
+          )}
           {catalog?.isAdmin ? (
             <button type="button" onClick={() => syncLicense(true)} className="mr-2 underline">
-              اجعل هذا الجهاز هو جهاز التنزيل (للإدارة)
+              {t("اجعل هذا الجهاز هو جهاز التنزيل (للإدارة)", "Make this the download device (admin)")}
             </button>
           ) : null}
         </div>
@@ -256,22 +275,24 @@ export default function OfflineCenter({ embedded = false }: { embedded?: boolean
       <div className="mt-4 flex flex-wrap items-center gap-3 text-sm font-bold">
         {subActive && sub?.expiresAt ? (
           <span className="flex items-center gap-1 text-slate-700">
-            <Clock className="h-4 w-4" /> اشتراكك مفعّل حتى {fmtDate(sub.expiresAt)}
+            <Clock className="h-4 w-4" /> {t("اشتراكك مفعّل حتى", "Subscription active until")} {fmtDate(sub.expiresAt, en)}
           </span>
         ) : null}
         {licenseState?.ok ? (
           <span className="flex items-center gap-1 text-emerald-700">
-            <CheckCircle2 className="h-4 w-4" /> التنزيلات صالحة حتى {fmtDate(licenseState.license.expiresAt)}
+            <CheckCircle2 className="h-4 w-4" /> {t("التنزيلات صالحة حتى", "Downloads valid until")} {fmtDate(licenseState.license.expiresAt, en)}
           </span>
         ) : locked ? (
           <span className="flex items-center gap-1 text-red-700">
             <Lock className="h-4 w-4" />
-            {licenseState?.reason === "clock" ? "تاريخ الجهاز غير صحيح، اتصل بالإنترنت للتحقق." : "اتصل بالإنترنت للتحقق من صلاحية اشتراكك."}
+            {licenseState?.reason === "clock"
+              ? t("تاريخ الجهاز غير صحيح، اتصل بالإنترنت للتحقق.", "Your device date is incorrect. Connect to the internet to verify.")
+              : t("اتصل بالإنترنت للتحقق من صلاحية اشتراكك.", "Connect to the internet to verify your subscription.")}
           </span>
         ) : null}
         {online ? (
           <button type="button" onClick={() => syncLicense()} className="flex items-center gap-1 rounded-lg border px-3 py-1.5 hover:bg-slate-50">
-            <RefreshCw className="h-4 w-4" /> تحديث الصلاحية
+            <RefreshCw className="h-4 w-4" /> {t("تحديث الصلاحية", "Refresh access")}
           </button>
         ) : null}
       </div>
@@ -283,8 +304,8 @@ export default function OfflineCenter({ embedded = false }: { embedded?: boolean
       ) : null}
 
       <section className="mt-8">
-        <h2 className="text-lg font-black">المحاضرات المنزّلة</h2>
-        {downloads.length === 0 ? <p className="mt-2 text-sm text-slate-500">لا توجد محاضرات منزّلة بعد.</p> : null}
+        <h2 className="text-lg font-black">{t("المحاضرات المنزّلة", "Downloaded lectures")}</h2>
+        {downloads.length === 0 ? <p className="mt-2 text-sm text-slate-500">{t("لا توجد محاضرات منزّلة بعد.", "No downloaded lectures yet.")}</p> : null}
         <ul className="mt-3 space-y-3">
           {downloads.map((video) => {
             const allowed = videoAllowed(video, license);
@@ -295,8 +316,8 @@ export default function OfflineCenter({ embedded = false }: { embedded?: boolean
                   <p className="font-black">{video.title}</p>
                   <p className="text-xs text-slate-500">
                     {video.courseTitle ? `${video.courseTitle} · ` : ""}
-                    {video.complete ? fmtMb(video.bytes) : "التنزيل غير مكتمل"}
-                    {license && !allowed ? " · غير مفعّلة في اشتراكك الحالي" : ""}
+                    {video.complete ? fmtMb(video.bytes, en) : t("التنزيل غير مكتمل", "Download incomplete")}
+                    {license && !allowed ? ` · ${t("غير مفعّلة في اشتراكك الحالي", "not included in your current subscription")}` : ""}
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -306,9 +327,9 @@ export default function OfflineCenter({ embedded = false }: { embedded?: boolean
                     onClick={() => setPlaying(video)}
                     className="flex items-center gap-1 rounded-xl bg-[#07152E] px-4 py-2 text-sm font-black text-[#F7B548] disabled:opacity-40"
                   >
-                    {canPlay ? <PlayCircle className="h-4 w-4" /> : <Lock className="h-4 w-4" />} تشغيل
+                    {canPlay ? <PlayCircle className="h-4 w-4" /> : <Lock className="h-4 w-4" />} {t("تشغيل", "Play")}
                   </button>
-                  <button type="button" onClick={() => remove(video.guid)} className="rounded-xl border px-3 py-2 text-red-600" aria-label="حذف">
+                  <button type="button" onClick={() => remove(video.guid)} className="rounded-xl border px-3 py-2 text-red-600" aria-label={t("حذف", "Delete")}>
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
@@ -320,7 +341,7 @@ export default function OfflineCenter({ embedded = false }: { embedded?: boolean
 
       {online && catalog && catalog.items.length ? (
         <section className="mt-8">
-          <h2 className="text-lg font-black">محاضرات متاحة للتنزيل</h2>
+          <h2 className="text-lg font-black">{t("محاضرات متاحة للتنزيل", "Lectures available to download")}</h2>
           <ul className="mt-3 space-y-3">
             {catalog.items.map((item) => {
               const done = downloads.some((video) => video.guid === item.id && video.complete);
@@ -332,9 +353,9 @@ export default function OfflineCenter({ embedded = false }: { embedded?: boolean
                     <p className="text-xs text-slate-500">{item.courseTitle}</p>
                   </div>
                   {!item.available ? (
-                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-500">قريبًا</span>
+                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-500">{t("قريبًا", "Coming soon")}</span>
                   ) : pct !== undefined ? (
-                    <span className="text-sm font-black text-[#07152E]">جارٍ التنزيل {pct}%</span>
+                    <span className="text-sm font-black text-[#07152E]">{t("جارٍ التنزيل", "Downloading")} {pct}%</span>
                   ) : (
                     <button
                       type="button"
@@ -342,7 +363,7 @@ export default function OfflineCenter({ embedded = false }: { embedded?: boolean
                       disabled={notice === "OTHER_DEVICE" || notice === "WRONG_KIND"}
                       className="flex items-center gap-1 rounded-xl bg-[#F7B548] px-4 py-2 text-sm font-black text-[#07152E] disabled:opacity-40"
                     >
-                      <Download className="h-4 w-4" /> {done ? "إعادة التنزيل" : "تنزيل"}
+                      <Download className="h-4 w-4" /> {done ? t("إعادة التنزيل", "Download again") : t("تنزيل", "Download")}
                     </button>
                   )}
                 </li>

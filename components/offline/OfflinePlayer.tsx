@@ -3,6 +3,7 @@
 import { Maximize2, Minimize2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { useSiteLocale } from "@/lib/i18n/use-site-locale";
 import { checkLicense, readChunk, touchLicense, videoAllowed, type OfflineStudent, type OfflineVideo } from "@/lib/offline/store";
 
 /*
@@ -74,6 +75,10 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
   const [error, setError] = useState("");
   const [big, setBig] = useState(false);
   const [spot, setSpot] = useState(0);
+  const en = useSiteLocale() === "en";
+  const enRef = useRef(en);
+  enRef.current = en;
+  const t = (ar: string, english: string) => (enRef.current ? english : ar);
 
   // العلامة المتحركة بتغيّر مكانها كل 17 ثانية.
   useEffect(() => {
@@ -90,23 +95,27 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
     (async () => {
       const license = await checkLicense();
       if (!license.ok) {
-        setError(license.reason === "clock" ? "تاريخ الجهاز غير صحيح. اتصل بالإنترنت للتحقق." : "انتهت صلاحية التنزيلات. اتصل بالإنترنت للتحقق من اشتراكك.");
+        setError(
+          license.reason === "clock"
+            ? t("تاريخ الجهاز غير صحيح. اتصل بالإنترنت للتحقق.", "Your device date is incorrect. Connect to the internet to verify.")
+            : t("انتهت صلاحية التنزيلات. اتصل بالإنترنت للتحقق من اشتراكك.", "Your downloads have expired. Connect to the internet to verify your subscription."),
+        );
         return;
       }
       if (!videoAllowed(video, license.license)) {
-        setError("هذه المحاضرة غير مفعّلة في اشتراكك الحالي.");
+        setError(t("هذه المحاضرة غير مفعّلة في اشتراكك الحالي.", "This lecture is not included in your current subscription."));
         return;
       }
       let Hls: NonNullable<Window["Hls"]>;
       try {
         Hls = await loadHls();
       } catch {
-        setError("تعذّر تحميل مشغّل الفيديو. افتح الصفحة مرة واحدة وأنت متصل بالإنترنت.");
+        setError(t("تعذّر تحميل مشغّل الفيديو. افتح الصفحة مرة واحدة وأنت متصل بالإنترنت.", "Could not load the video player. Open this page once while connected to the internet."));
         return;
       }
       if (cancelled) return;
       if (!Hls.isSupported()) {
-        setError("هذا المتصفح لا يدعم التشغيل دون اتصال. استخدم Chrome أو Safari حديثًا.");
+        setError(t("هذا المتصفح لا يدعم التشغيل دون اتصال. استخدم Chrome أو Safari حديثًا.", "This browser does not support offline playback. Use a recent version of Chrome or Safari."));
         return;
       }
 
@@ -147,7 +156,8 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
             callbacks.onSuccess({ url: context.url, data }, stats, context, null);
           };
           if (context.url.endsWith(".m3u8")) {
-            finish(playlist);
+            // لازم الرد يبقى async زي التحميل العادي، وإلا hls.js بيقف (الفيديو بيفضل واقف على 0:00).
+            window.setTimeout(() => finish(playlist), 0);
             return;
           }
           const position = Number(context.url.split("/").pop()?.replace(".ts", ""));
@@ -165,10 +175,14 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
       hls.on(Hls.Events.ERROR, (_event: unknown, data: unknown) => {
         const info = data as { fatal?: boolean; type?: string; details?: string; error?: { message?: string } };
         console.error("OFFLINE PLAYER ERROR", info?.type, info?.details, info?.error?.message ?? "", data);
-        if (info?.fatal) setError(`تعذّر تشغيل المحاضرة (${info.details ?? info.type ?? "خطأ"}).`);
+        if (info?.fatal) setError(`${t("تعذّر تشغيل المحاضرة", "Could not play the lecture")} (${info.details ?? info.type ?? "error"}).`);
       });
-      hls.loadSource(`${FAKE_HOST}/${video.guid}/index.m3u8`);
-      hls.attachMedia(media);
+      // الترتيب اللي بتنصح بيه hls.js: نربط الفيديو الأول، وبعدها نحمّل القائمة.
+      const activeHls = hls;
+      activeHls.on(Hls.Events.MEDIA_ATTACHED, () => {
+        if (!cancelled) activeHls.loadSource(`${FAKE_HOST}/${video.guid}/index.m3u8`);
+      });
+      activeHls.attachMedia(media);
     })();
 
     return () => {
@@ -193,7 +207,7 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
         touchLicense(add).then(checkLicense).then((state) => {
           if (!state.ok) {
             media.pause();
-            setError("انتهت صلاحية التنزيلات. اتصل بالإنترنت للتحقق من اشتراكك.");
+            setError(t("انتهت صلاحية التنزيلات. اتصل بالإنترنت للتحقق من اشتراكك.", "Your downloads have expired. Connect to the internet to verify your subscription."));
           }
         });
       }
@@ -259,7 +273,7 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
           style={{ left: `${COVER.left}%`, top: `${COVER.top}%`, width: `${COVER.width}%`, height: `${COVER.height}%` }}
         >
           <span dir="rtl" className="whitespace-nowrap font-bold leading-tight text-white/55" style={{ fontSize: "0.98cqw" }}>
-            نسخة مسجلة باسم المشترك ومتتبَّعة
+            {en ? "Registered & tracked copy" : "نسخة مسجلة باسم المشترك ومتتبَّعة"}
           </span>
           <span dir="ltr" className="w-full whitespace-nowrap text-center font-bold leading-tight text-[#F7B548]/60" style={{ fontSize: "0.82cqw" }}>
             {student.code} • masarmakers.com
@@ -284,10 +298,10 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
         ) : null}
 
         <div className="absolute left-2 top-2 z-30 flex gap-2">
-          <button type="button" onClick={toggleBig} className="rounded-lg bg-black/50 p-2 text-white hover:bg-black/70" aria-label="تكبير">
+          <button type="button" onClick={toggleBig} className="rounded-lg bg-black/50 p-2 text-white hover:bg-black/70" aria-label={en ? "Enlarge" : "تكبير"}>
             {big ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
           </button>
-          <button type="button" onClick={onClose} className="rounded-lg bg-black/50 p-2 text-white hover:bg-black/70" aria-label="إغلاق">
+          <button type="button" onClick={onClose} className="rounded-lg bg-black/50 p-2 text-white hover:bg-black/70" aria-label={en ? "Close" : "إغلاق"}>
             <X className="h-4 w-4" />
           </button>
         </div>

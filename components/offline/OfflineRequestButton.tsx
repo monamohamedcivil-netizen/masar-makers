@@ -5,6 +5,7 @@ import { Download, MessageCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { DEFAULT_WHATSAPP_NUMBER } from "@/lib/links/destinations";
+import { useSiteLocale } from "@/lib/i18n/use-site-locale";
 
 /*
  * زرار المشاهدة دون اتصال في صفحة الطالب (منى 31/12/2026):
@@ -13,6 +14,7 @@ import { DEFAULT_WHATSAPP_NUMBER } from "@/lib/links/destinations";
  */
 export default function OfflineRequestButton({ userId }: { userId?: string } = {}) {
   const [state, setState] = useState<{ status: string; name: string; email: string } | null>(null);
+  const en = useSiteLocale() === "en";
 
   useEffect(() => {
     // userId: عرض الأدمن لصفحة الطالب (بيشوف الزرار زي الطالب بالظبط).
@@ -30,7 +32,7 @@ export default function OfflineRequestButton({ userId }: { userId?: string } = {
         href="/dashboard?panel=career&tab=offline-lectures"
         className="inline-flex items-center gap-2 rounded-2xl bg-[#07152E] px-5 py-3 text-sm font-black text-[#F7B548] shadow-sm hover:bg-[#0B1D3D]"
       >
-        <Download className="h-4 w-4" /> محاضراتي أوفلاين
+        <Download className="h-4 w-4" /> {en ? "My offline lectures" : "محاضراتي أوفلاين"}
       </Link>
     );
   }
@@ -58,7 +60,7 @@ export default function OfflineRequestButton({ userId }: { userId?: string } = {
       }}
       className="inline-flex items-center gap-2 rounded-2xl bg-[#F7B548] px-5 py-3 text-sm font-black text-[#07152E] shadow-sm hover:brightness-95"
     >
-      <MessageCircle className="h-4 w-4" /> طلب تفعيل المحاضرات أوفلاين
+      <MessageCircle className="h-4 w-4" /> {en ? "Request offline lectures" : "طلب تفعيل المحاضرات أوفلاين"}
     </a>
   );
 }
