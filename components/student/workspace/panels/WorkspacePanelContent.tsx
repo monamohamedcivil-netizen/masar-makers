@@ -107,7 +107,7 @@ export default function WorkspacePanelContent({
         <CareerPathsPanel
           paths={data.careerPaths ?? []}
           locale={locale}
-          showOffline={!readOnly}
+          previewUserId={readOnly ? previewUserId : undefined}
         />
       );
 
@@ -195,14 +195,19 @@ export default function WorkspacePanelContent({
 function CareerPathsPanel({
   paths,
   locale,
-  showOffline = false,
+  previewUserId,
 }: {
   paths: StudentCareerPathProgress[];
   locale: Locale;
-  /** تبويب «المحاضرات دون اتصال بالإنترنت» (للطالب نفسه بس، مش في عرض الأدمن لصفحته). */
-  showOffline?: boolean;
+  /** عرض الأدمن لصفحة الطالب: تبويب الأوفلاين بيعرض بيانات الطالب ده. */
+  previewUserId?: string;
 }) {
   const isArabic = locale === "ar";
+  // ?tab=offline-lectures (زرار «محاضراتي أوفلاين») بيفتح تبويب المحاضرات دون اتصال على طول.
+  const [offlineTabFromUrl, setOfflineTabFromUrl] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "offline-lectures") setOfflineTabFromUrl(true);
+  }, []);
   if (!paths.length) {
     return (
       <EmptyPanel
@@ -217,6 +222,8 @@ function CareerPathsPanel({
 
   return (
     <JourneyTabs
+      key={offlineTabFromUrl ? "offline" : "paths"}
+      defaultTabId={offlineTabFromUrl ? "offline-lectures" : undefined}
       ariaLabel={isArabic ? "المسارات المهنية المشترك بها" : "Enrolled career paths"}
       tabs={paths.map((path): JourneyTabItem => ({
         id: path.pathId,
@@ -232,18 +239,14 @@ function CareerPathsPanel({
             locale={locale}
           />
         ),
-      })).concat(
-        showOffline
-          ? [
-              {
-                id: "offline-lectures",
-                title: isArabic ? "المحاضرات دون اتصال بالإنترنت" : "Offline lectures",
-                subtitle: isArabic ? "نزّل محاضراتك وشاهدها دون إنترنت" : "Download and watch without internet",
-                content: <OfflineLecturesTab key="offline-lectures" />,
-              } as JourneyTabItem,
-            ]
-          : [],
-      )}
+      })).concat([
+        {
+          id: "offline-lectures",
+          title: isArabic ? "المحاضرات دون اتصال بالإنترنت" : "Offline lectures",
+          subtitle: isArabic ? "نزّل محاضراتك وشاهدها دون إنترنت" : "Download and watch without internet",
+          content: <OfflineLecturesTab key="offline-lectures" userId={previewUserId} />,
+        },
+      ])}
     />
   );
 }

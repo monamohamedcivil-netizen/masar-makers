@@ -94,7 +94,7 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
         return;
       }
       if (!videoAllowed(video, license.license)) {
-        setError("هذه المحاضرة غير مفعّلة في اشتراكك الحالي، وتبقى محفوظة على جهازك وتعود للعمل عند تفعيلها.");
+        setError("هذه المحاضرة غير مفعّلة في اشتراكك الحالي.");
         return;
       }
       let Hls: NonNullable<Window["Hls"]>;

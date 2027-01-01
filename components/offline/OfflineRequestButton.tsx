@@ -9,24 +9,25 @@ import { DEFAULT_WHATSAPP_NUMBER } from "@/lib/links/destinations";
 /*
  * زرار المشاهدة دون اتصال في صفحة الطالب (منى 31/12/2026):
  * - من غير اشتراك مفعّل: «طلب تفعيل المحاضرات أوفلاين» → رسالة واتساب جاهزة، والتفعيل يدوي من لوحة التحكم.
- * - باشتراك مفعّل: «محاضراتي أوفلاين» → صفحة التنزيل.
+ * - باشتراك مفعّل: «محاضراتي أوفلاين» → تبويب «المحاضرات دون اتصال بالإنترنت» في صفحة الطالب.
  */
-export default function OfflineRequestButton() {
+export default function OfflineRequestButton({ userId }: { userId?: string } = {}) {
   const [state, setState] = useState<{ status: string; name: string; email: string } | null>(null);
 
   useEffect(() => {
-    fetch("/api/offline/status", { cache: "no-store" })
+    // userId: عرض الأدمن لصفحة الطالب (بيشوف الزرار زي الطالب بالظبط).
+    fetch(`/api/offline/status${userId ? `?userId=${encodeURIComponent(userId)}` : ""}`, { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => setState(data))
       .catch(() => setState(null));
-  }, []);
+  }, [userId]);
 
   if (!state) return null;
 
   if (state.status === "active") {
     return (
       <Link
-        href="/offline"
+        href="/dashboard?panel=career&tab=offline-lectures"
         className="inline-flex items-center gap-2 rounded-2xl bg-[#07152E] px-5 py-3 text-sm font-black text-[#F7B548] shadow-sm hover:bg-[#0B1D3D]"
       >
         <Download className="h-4 w-4" /> محاضراتي أوفلاين

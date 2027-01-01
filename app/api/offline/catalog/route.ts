@@ -6,7 +6,7 @@ import {
   entitledLessons,
   getOfflineLessonsLibrary,
   getOfflineTestLibrary,
-  getOfflineViewer,
+  getOfflineViewerForRequest,
   loadOfflineSubscription,
   studentCodeFor,
   subscriptionIsActive,
@@ -19,8 +19,8 @@ export const dynamic = "force-dynamic";
  * - الطالب: محاضرات اشتراكه الحالي (المحاضرة اللي لسه ما اترفعتش على مكتبة الأوفلاين بتظهر «قريبًا»).
  * - الأدمن: كمان فيديوهات مكتبة التجربة Masar Test.
  */
-export async function GET() {
-  const viewer = await getOfflineViewer();
+export async function GET(request: Request) {
+  const viewer = await getOfflineViewerForRequest(request);
   if (!viewer) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
 
   const sub = await loadOfflineSubscription(viewer.userId);

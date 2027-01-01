@@ -279,11 +279,10 @@ const averageJourneyProgress =
       {/* إشعارات الموبايل: للطالب نفسه بس، مش في عرض الأدمن لصفحته. */}
       {!readOnly ? <StudentPushPrompt /> : null}
       {/* المشاهدة دون اتصال: طلب التفعيل على الواتساب، أو «محاضراتي أوفلاين» لو الاشتراك مفعّل. */}
-      {!readOnly ? (
-        <div dir="rtl" className="mx-auto mt-3 flex w-full max-w-6xl justify-start px-4">
-          <OfflineRequestButton />
-        </div>
-      ) : null}
+      {/* في عرض الأدمن لصفحة الطالب بيظهر زي ما الطالب شايفه بالظبط. */}
+      <div dir="rtl" className="mx-auto mt-3 flex w-full max-w-6xl justify-start px-4">
+        <OfflineRequestButton userId={readOnly ? previewUserId : undefined} />
+      </div>
       <section className="border-b border-[#C9D4DF] bg-[#DCE7F2]">
         <StudentStatistics
   data={statistics}

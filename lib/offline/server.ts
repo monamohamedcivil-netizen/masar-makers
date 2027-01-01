@@ -71,6 +71,30 @@ export async function getOfflineViewer(): Promise<OfflineViewer | null> {
   };
 }
 
+/**
+ * عرض الأدمن لصفحة طالب: لو الطلب فيه ?userId= والمستخدم الحالي أدمن، بنرجّع بيانات الطالب ده
+ * (من غير صلاحيات الأدمن) علشان الأدمن يشوف الصفحة بالظبط زي الطالب. غير كده: المستخدم الحالي.
+ */
+export async function getOfflineViewerForRequest(request: Request): Promise<OfflineViewer | null> {
+  const viewer = await getOfflineViewer();
+  const previewId = new URL(request.url).searchParams.get("userId")?.trim() ?? "";
+  if (!viewer || !viewer.isAdmin || !/^[0-9a-f-]{36}$/i.test(previewId) || previewId === viewer.userId) return viewer;
+
+  const admin = createAdminClient();
+  const [{ data: profile }, { data: registry }] = await Promise.all([
+    admin.from("profiles").select("full_name,email").eq("id", previewId).maybeSingle(),
+    admin.from("student_registry").select("masar_id").eq("user_id", previewId).maybeSingle(),
+  ]);
+  if (!profile) return null;
+  return {
+    userId: previewId,
+    fullName: String(profile.full_name ?? "").trim(),
+    email: String(profile.email ?? "").trim(),
+    masarId: registry?.masar_id ? Number(registry.masar_id) : null,
+    isAdmin: false,
+  };
+}
+
 /** للتجربة: المستخدم الحالي لو أدمن نشط، وإلا null. */
 export async function getOfflineTrialViewer(): Promise<OfflineViewer | null> {
   const viewer = await getOfflineViewer();
