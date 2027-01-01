@@ -196,7 +196,8 @@ export async function syncMasarLevels(entries: Array<{ userId: string; level: Ma
     if (!profile) continue;
 
     if (profile.masar_level !== entry.level) {
-      await db.from("profiles").update({ masar_level: entry.level }).eq("id", entry.userId);
+      const { error } = await db.from("profiles").update({ masar_level: entry.level }).eq("id", entry.userId);
+      if (error) console.error("SAVE LEVEL FAILED", entry.userId, error.message);
     }
 
     const congratulated = profile.masar_level_congratulated;
@@ -210,12 +211,13 @@ export async function syncMasarLevels(entries: Array<{ userId: string; level: Ma
     }
 
     // حجز التهنئة قبل الإرسال (لو الصفحة اتفتحت مرتين مع بعض، واحدة بس اللي تبعت).
-    const { data: claimed } = await db
+    const { data: claimed, error: claimError } = await db
       .from("profiles")
       .update({ masar_level_congratulated: entry.level })
       .eq("id", entry.userId)
       .eq("masar_level_congratulated", congratulated)
       .select("id");
+    if (claimError) console.error("CLAIM CONGRATS FAILED", entry.userId, claimError.message);
     if (!claimed || claimed.length === 0) continue;
 
     await sendLevelMessage(db, "levelup", {
