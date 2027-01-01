@@ -30,6 +30,20 @@ function riyadhToday() {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/*
+ * ترتيب الإرسال: الطلاب الأكثر نشاطًا على المنصة الأول (آخر نشاط في أي اشتراك، وبعدهم الباقي)،
+ * علشان لو حد الإرسال اليومي خلص، نكون بعتنا للمهتمين الأول (منى 1/1/2027).
+ */
+async function orderByActivity(db: ReturnType<typeof createAdminClient>, ids: string[]) {
+  const { data } = await db.from("enrollments").select("user_id,last_activity_at").not("last_activity_at", "is", null);
+  const last = new Map<string, number>();
+  for (const row of (data ?? []) as Array<{ user_id: string; last_activity_at: string }>) {
+    const at = new Date(row.last_activity_at).getTime();
+    if (at > (last.get(row.user_id) ?? 0)) last.set(row.user_id, at);
+  }
+  return [...ids].sort((a, b) => (last.get(b) ?? 0) - (last.get(a) ?? 0));
+}
+
 async function claimNewYear(db: ReturnType<typeof createAdminClient>, today: string) {
   const { data: flag } = await db.from("app_private_settings").select("value").eq("key", NEW_YEAR_KEY).maybeSingle();
   if (!flag || flag.value !== today) return false;
@@ -53,7 +67,7 @@ export async function POST() {
   const newYear = await claimNewYear(db, today);
 
   const { data: profileIds } = await db.from("profiles").select("id");
-  const ids = ((profileIds ?? []) as Array<{ id: string }>).map((row) => row.id);
+  const ids = await orderByActivity(db, ((profileIds ?? []) as Array<{ id: string }>).map((row) => row.id));
   const profiles = await loadLevelProfiles(db, ids);
   const source = await createBulkPassportSource();
 
@@ -78,10 +92,11 @@ export async function POST() {
   let failed = 0;
   for (const entry of entries) {
     const profile = profiles.get(entry.userId);
-    await db
+    const { error: saveError } = await db
       .from("profiles")
       .update({ masar_level: entry.level, masar_level_congratulated: entry.level })
       .eq("id", entry.userId);
+    if (saveError) console.error("SAVE LEVEL FAILED", entry.userId, saveError.message);
     if (!canReceiveLevelMessages(profile)) continue;
 
     const ok = await sendLevelMessage(db, "newyear", {
