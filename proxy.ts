@@ -11,8 +11,9 @@ export async function proxy(
 export const config = {
   matcher: [
     /*
-      استبعاد ملفات Next والصور والملفات الثابتة.
+      استبعاد ملفات Next والصور والملفات الثابتة،
+      وحالة السحب الشهري العامة (بتتقري كل ثانية وقت السحب ومش محتاجة تسجيل دخول).
     */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/monthly-draw/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };
