@@ -29,6 +29,7 @@ import type {
 import type { WorkspacePanelDefinition } from "../types";
 import JourneyTabs, { type JourneyTabItem } from "../components/JourneyTabs";
 import OfflineLecturesTab from "@/components/offline/OfflineLecturesTab";
+import { useOfflineStatus } from "@/lib/offline/status-client";
 import OneDayJourneysPanel from "./OneDayJourneysPanel";
 import FreeJourneysPanel from "./FreeJourneysPanel";
 import MasarPassportPanel from "./MasarPassportPanel";
@@ -208,6 +209,9 @@ function CareerPathsPanel({
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("tab") === "offline-lectures") setOfflineTabFromUrl(true);
   }, []);
+  // تبويب الأوفلاين مخفي عن الطلاب مؤقتًا (منى 1/1/2027): بيظهر بس لو الخدمة مفعّلة للحساب.
+  const offlineStatus = useOfflineStatus(previewUserId);
+  const showOffline = offlineStatus?.enabled === true;
   if (!paths.length) {
     return (
       <EmptyPanel
@@ -222,8 +226,8 @@ function CareerPathsPanel({
 
   return (
     <JourneyTabs
-      key={offlineTabFromUrl ? "offline" : "paths"}
-      defaultTabId={offlineTabFromUrl ? "offline-lectures" : undefined}
+      key={offlineTabFromUrl && showOffline ? "offline" : "paths"}
+      defaultTabId={offlineTabFromUrl && showOffline ? "offline-lectures" : undefined}
       ariaLabel={isArabic ? "المسارات المهنية المشترك بها" : "Enrolled career paths"}
       tabs={paths.map((path): JourneyTabItem => ({
         id: path.pathId,
@@ -239,7 +243,7 @@ function CareerPathsPanel({
             locale={locale}
           />
         ),
-      })).concat([
+      })).concat(showOffline ? ([
         {
           id: "offline-lectures",
           title: isArabic ? "المحاضرات دون اتصال بالإنترنت" : "Offline lectures",
@@ -248,7 +252,7 @@ function CareerPathsPanel({
           separated: true,
           content: <OfflineLecturesTab key="offline-lectures" userId={previewUserId} />,
         },
-      ])}
+      ] satisfies JourneyTabItem[]) : [])}
     />
   );
 }

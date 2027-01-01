@@ -15,8 +15,7 @@ import {
 
 import MmTeamBadgeModal from "@/components/student/MmTeamBadgeModal";
 import LevelBadgeModal from "@/components/student/LevelBadgeModal";
-import StudentPushPrompt from "@/components/pwa/StudentPushPrompt";
-import OfflineRequestButton from "@/components/offline/OfflineRequestButton";
+import StudentActionsRow from "@/components/student/StudentActionsRow";
 import StudentStatistics from "@/components/student/StudentStatistics";
 import type { StudentStatisticsData } from "@/components/student/mockStatistics";
 import { StudentWorkspace, studentWorkspaceDefinition } from "@/components/student/workspace";
@@ -276,13 +275,8 @@ const averageJourneyProgress =
         <MmTeamBadgeModal enabled={data.isMmTeam === true} />
         <LevelBadgeModal level={data.passport.currentLevel} points={Number(data.passport.totalPoints ?? 0)} />
       </Suspense>
-      {/* إشعارات الموبايل: للطالب نفسه بس، مش في عرض الأدمن لصفحته. */}
-      {!readOnly ? <StudentPushPrompt /> : null}
-      {/* المشاهدة دون اتصال: طلب التفعيل على الواتساب، أو «محاضراتي أوفلاين» لو الاشتراك مفعّل. */}
-      {/* في عرض الأدمن لصفحة الطالب بيظهر زي ما الطالب شايفه بالظبط. */}
-      <div dir="rtl" className="mx-auto mt-3 flex w-full max-w-6xl justify-start px-4">
-        <OfflineRequestButton userId={readOnly ? previewUserId : undefined} />
-      </div>
+      {/* صف «خطوات مهمة» (منى 1/1/2027): تفعيل الإشعارات + تثبيت التطبيق + المحاضرات دون اتصال (مخفية عن الطلاب مؤقتًا). */}
+      <StudentActionsRow isArabic={isArabic} readOnly={readOnly} previewUserId={previewUserId} />
       <section className="border-b border-[#C9D4DF] bg-[#DCE7F2]">
         <StudentStatistics
   data={statistics}

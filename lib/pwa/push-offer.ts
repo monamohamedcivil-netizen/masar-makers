@@ -1,12 +1,11 @@
 "use client";
 
-import { BellRing, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { saveStudentPushSubscription } from "@/lib/actions/student-push";
 
 /*
- * كارت «فعّل إشعارات الموبايل» في صفحة الطالب (منى 31/12/2026):
+ * «فعّل إشعارات المنصة» في صفحة الطالب (منى 31/12/2026):
  * بعد التفعيل أي إشعار من المنصة (تذكير، شهادة، عرض...) بيوصل على موبايله حتى والمنصة مقفولة.
  * على الآيفون بيظهر بس بعد تثبيت التطبيق على الشاشة الرئيسية (شرط من Apple).
  */
@@ -33,7 +32,10 @@ function dismissedRecently() {
   }
 }
 
-export default function StudentPushPrompt() {
+/**
+ * حالة «فعّل الإشعارات» لصفحة الطالب: بيتعرض ككارت في صف «خطوات مهمة» تحت الإشعارات (منى 1/1/2027).
+ */
+export function usePushOffer(isArabic: boolean) {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -59,8 +61,6 @@ export default function StudentPushPrompt() {
     })().catch(() => undefined);
   }, []);
 
-  if (!visible) return null;
-
   const enable = async () => {
     setBusy(true);
     setMessage(null);
@@ -82,10 +82,10 @@ export default function StudentPushPrompt() {
         userAgent: navigator.userAgent,
       });
       if (!result.ok) throw new Error(result.error);
-      setMessage("تم تفعيل الإشعارات على الجهاز ده ✅");
+      setMessage(isArabic ? "تم تفعيل الإشعارات على هذا الجهاز ✅" : "Notifications are on for this device ✅");
       window.setTimeout(() => setVisible(false), 2500);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "تعذّر تفعيل الإشعارات.");
+      setMessage(error instanceof Error ? error.message : isArabic ? "تعذّر تفعيل الإشعارات." : "Could not turn on notifications.");
     } finally {
       setBusy(false);
     }
@@ -100,28 +100,5 @@ export default function StudentPushPrompt() {
     setVisible(false);
   };
 
-  return (
-    <div dir="rtl" className="mx-auto mt-3 w-full max-w-6xl px-4">
-      <div className="relative flex flex-wrap items-center gap-3 rounded-2xl border border-[#F7B548]/40 bg-[#FFF8E8] px-4 py-3">
-        <BellRing className="h-6 w-6 shrink-0 text-[#B87808]" />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-black text-[#07152E]">فعّل إشعارات المنصة على جهازك</p>
-          <p className="text-xs font-bold leading-5 text-slate-600">
-            {message ?? "علشان يوصلك أي تذكير أو شهادة أو عرض جديد على طول، حتى والمنصة مقفولة."}
-          </p>
-        </div>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void enable()}
-          className="rounded-xl bg-[#07152E] px-4 py-2 text-xs font-black text-white transition hover:bg-[#F7B548] hover:text-[#07152E] disabled:opacity-60"
-        >
-          {busy ? "جاري التفعيل..." : "تفعيل الإشعارات"}
-        </button>
-        <button type="button" onClick={close} aria-label="إغلاق" className="absolute left-2 top-2 rounded-full p-1 text-slate-400 hover:text-slate-600">
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
-  );
+  return { visible, busy, message, enable, close };
 }

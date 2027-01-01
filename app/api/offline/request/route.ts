@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { createAdminClient } from "@/lib/supabase/server";
-import { getOfflineViewer } from "@/lib/offline/server";
+import { getOfflineViewer, offlineFeatureEnabledFor } from "@/lib/offline/server";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
 export async function POST() {
   const viewer = await getOfflineViewer();
   if (!viewer) return NextResponse.json({ ok: false }, { status: 401 });
+  if (!offlineFeatureEnabledFor(viewer)) return NextResponse.json({ ok: false }, { status: 403 });
 
   const db = createAdminClient();
   const now = new Date();
