@@ -42,16 +42,9 @@ const KIND_TEXT = {
 
 type AudienceMode = "all" | "selected" | "test" | "external";
 
-/* سطر لكل شخص: «الاسم - الإيميل» أو الإيميل بس (منى 1/1/2027). */
-function parseExternal(text: string) {
-  return text
-    .split(/\r?\n/)
-    .map((line) => {
-      const email = line.match(/[^\s,;|<>]+@[^\s,;|<>]+\.[^\s,;|<>]+/)?.[0] ?? "";
-      const name = line.replace(email, "").replace(/[<>|,;:\-–—]+/g, " ").replace(/\s+/g, " ").trim();
-      return { email, name };
-    })
-    .filter((row) => row.email);
+/* الإيميلات الخارجية: إيميل أو أكتر (سطر لكل إيميل أو مفصولين بفاصلة/مسافة)، والاسم واحد للكل (منى 1/1/2027). */
+function parseExternalEmails(text: string) {
+  return [...new Set((text.match(/[^\s,;|<>]+@[^\s,;|<>]+\.[^\s,;|<>]+/g) ?? []).map((email) => email.trim().toLowerCase()))];
 }
 
 const INPUT =
@@ -98,7 +91,11 @@ export default function CustomEmailComposer({ recentCampaigns, kind = "announcem
   const [buttonUrl, setButtonUrl] = useState("");
   const [mode, setMode] = useState<AudienceMode>("test");
   const [externalText, setExternalText] = useState("");
-  const externalList = useMemo(() => parseExternal(externalText), [externalText]);
+  const [externalName, setExternalName] = useState("");
+  const externalList = useMemo(
+    () => parseExternalEmails(externalText).map((email) => ({ email, name: externalName.trim() || null })),
+    [externalText, externalName],
+  );
   const [segment, setSegment] = useState<AudienceSegment>("everyone");
   const [sendEmailChannel, setSendEmailChannel] = useState(true);
   const [sendNotifyChannel, setSendNotifyChannel] = useState(false);
@@ -276,6 +273,7 @@ export default function CustomEmailComposer({ recentCampaigns, kind = "announcem
         setButtonUrl("");
         setSelected(new Set());
         setExternalText("");
+        setExternalName("");
         setAttachments([]);
       }
     });
@@ -490,17 +488,30 @@ export default function CustomEmailComposer({ recentCampaigns, kind = "announcem
           ) : null}
 
           {mode === "external" ? (
-            <div className="space-y-2 pr-7 pt-1">
-              <textarea
-                value={externalText}
-                onChange={(e) => setExternalText(e.target.value)}
-                rows={4}
-                dir="auto"
-                className={`${INPUT} py-2 leading-6`}
-                placeholder={"سطر لكل شخص: الاسم - الإيميل\nمثال: فايز - name@gmail.com"}
-              />
-              <p className="text-[10px] font-bold text-slate-500">
-                {externalList.length} إيميل صحيح · الرسالة بتوصلهم على الإيميل بس (مالهمش حساب يوصله إشعار)، والاسم بيظهر في التحية.
+            <div className="grid gap-2 pr-7 pt-1 sm:grid-cols-[1fr_200px]">
+              <div>
+                <p className="mb-1 text-[10px] font-black text-[#07152E]">الإيميلات</p>
+                <textarea
+                  value={externalText}
+                  onChange={(e) => setExternalText(e.target.value)}
+                  rows={4}
+                  dir="ltr"
+                  className={`${INPUT} py-2 text-left leading-6`}
+                  placeholder={"name1@gmail.com\nname2@gmail.com"}
+                />
+              </div>
+              <div>
+                <p className="mb-1 text-[10px] font-black text-[#07152E]">الاسم في التحية</p>
+                <input
+                  value={externalName}
+                  onChange={(e) => setExternalName(e.target.value)}
+                  className={`${INPUT} h-[40px]`}
+                  placeholder="مثال: بشمهندس"
+                />
+                <p className="mt-1 text-[10px] font-bold text-slate-400">بيظهر «أهلًا {externalName.trim() || "الاسم"}» لكل الإيميلات. لو فاضي: «أهلًا شريك النجاح».</p>
+              </div>
+              <p className="text-[10px] font-bold text-slate-500 sm:col-span-2">
+                {externalList.length} إيميل صحيح · سطر لكل إيميل أو افصليهم بفاصلة. الرسالة بتوصلهم على الإيميل بس (مالهمش حساب يوصله إشعار).
               </p>
             </div>
           ) : null}
