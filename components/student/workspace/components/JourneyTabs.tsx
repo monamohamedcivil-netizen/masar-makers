@@ -16,6 +16,10 @@ export type JourneyTabItem = {
   badge?: string;
   progressPercent?: number;
   statusLabel?: string;
+  /** تاب ذهبي فاتح زي «طرق زيادة النقاط». */
+  accent?: "gold";
+  /** يتحط في أقصى يسار الصف، مفصول عن باقي التابات (منى 1/1/2027). */
+  separated?: boolean;
   content: ReactNode;
 };
 
@@ -112,7 +116,8 @@ export default function JourneyTabs({
       >
         {tabs.map((tab, index) => {
           const isActive = tab.id === activeTab.id;
-const isPointsTab = tab.id === "points";
+          const isPointsTab = tab.id === "points" || tab.accent === "gold";
+          const startsSeparatedGroup = Boolean(tab.separated) && !tabs[index - 1]?.separated;
           return (
             <button
               key={tab.id}
@@ -129,7 +134,7 @@ const isPointsTab = tab.id === "points";
               onKeyDown={(event) =>
                 handleTabKeyDown(event, index)
               }
-              className={`group relative min-w-[150px] max-w-[210px] flex-1 snap-start border px-4 translate-y-0 text-right transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F7B548] ${
+              className={`group relative min-w-[150px] max-w-[210px] flex-1 snap-start border px-4 ${startsSeparatedGroup ? "ms-auto" : ""} translate-y-0 text-right transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F7B548] ${
   isPointsTab
     ? isActive
       ? "z-20 h-[50px] rounded-t-[18px] border-[#F7B548] border-b-[#F7B548] bg-[#F7B548] text-[#07152E] shadow-[0_-5px_18px_rgba(247,181,72,0.22)]"
