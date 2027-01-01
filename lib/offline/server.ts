@@ -32,7 +32,14 @@ export type OfflineViewer = {
   email: string;
   masarId: number | null;
   isAdmin: boolean;
+  /** الأدمن أو حسابات الفريق (is_internal). خدمة الأوفلاين ظاهرة ليهم بس لحد ما تتفتح للطلاب (منى 1/1/2027). */
+  isTeam: boolean;
 };
+
+/** خدمة المشاهدة دون اتصال ظاهرة للحساب ده؟ مخفية عن الطلاب مؤقتًا لحد ما النظام يتظبط (منى 1/1/2027). */
+export function offlineFeatureEnabledFor(viewer: OfflineViewer | null) {
+  return Boolean(viewer?.isTeam);
+}
 
 export type DeviceKind = "mobile" | "desktop";
 
@@ -58,7 +65,7 @@ export async function getOfflineViewer(): Promise<OfflineViewer | null> {
 
   const admin = createAdminClient();
   const [{ data: profile }, { data: registry }] = await Promise.all([
-    admin.from("profiles").select("full_name,email,role,is_active").eq("id", user.id).maybeSingle(),
+    admin.from("profiles").select("full_name,email,role,is_active,is_internal").eq("id", user.id).maybeSingle(),
     admin.from("student_registry").select("masar_id").eq("user_id", user.id).maybeSingle(),
   ]);
   if (!profile || profile.is_active === false) return null;
@@ -68,6 +75,7 @@ export async function getOfflineViewer(): Promise<OfflineViewer | null> {
     email: String(profile.email ?? user.email ?? "").trim(),
     masarId: registry?.masar_id ? Number(registry.masar_id) : null,
     isAdmin: ["admin", "super_admin"].includes(String(profile.role)),
+    isTeam: ["admin", "super_admin"].includes(String(profile.role)) || profile.is_internal === true,
   };
 }
 
@@ -82,7 +90,7 @@ export async function getOfflineViewerForRequest(request: Request): Promise<Offl
 
   const admin = createAdminClient();
   const [{ data: profile }, { data: registry }] = await Promise.all([
-    admin.from("profiles").select("full_name,email").eq("id", previewId).maybeSingle(),
+    admin.from("profiles").select("full_name,email,is_internal").eq("id", previewId).maybeSingle(),
     admin.from("student_registry").select("masar_id").eq("user_id", previewId).maybeSingle(),
   ]);
   if (!profile) return null;
@@ -92,6 +100,8 @@ export async function getOfflineViewerForRequest(request: Request): Promise<Offl
     email: String(profile.email ?? "").trim(),
     masarId: registry?.masar_id ? Number(registry.masar_id) : null,
     isAdmin: false,
+    // عرض الأدمن لصفحة الطالب: بيشوف اللي الطالب بيشوفه بالظبط.
+    isTeam: profile.is_internal === true,
   };
 }
 

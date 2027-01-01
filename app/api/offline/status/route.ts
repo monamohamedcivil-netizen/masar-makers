@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getOfflineViewerForRequest, loadOfflineSubscription, subscriptionIsActive } from "@/lib/offline/server";
+import { getOfflineViewerForRequest, loadOfflineSubscription, offlineFeatureEnabledFor, subscriptionIsActive } from "@/lib/offline/server";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +15,8 @@ export async function GET(request: Request) {
       expiresAt: sub?.expires_at ?? null,
       name: viewer.fullName,
       email: viewer.email,
+      // مخفية عن الطلاب مؤقتًا (منى 1/1/2027): الزرار والتبويب بيظهروا بس لما enabled = true.
+      enabled: offlineFeatureEnabledFor(viewer),
     },
     { headers: { "Cache-Control": "no-store" } },
   );
