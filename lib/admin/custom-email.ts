@@ -52,6 +52,7 @@ export type CustomEmailResult = {
 };
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
+const MAX_EXTERNAL = 50;
 const MAX_SELECTED = 5000;
 
 export async function listEmailPickerStudents(): Promise<
@@ -151,7 +152,9 @@ export async function getEmailQuota() {
 export async function sendCustomEmail(input: {
   subject: string;
   body: string;
-  audience: "all" | "selected" | "test";
+  audience: "all" | "selected" | "test" | "external";
+  /** audience = external: إيميلات بتتكتب يدوي (حتى لو أصحابها مالهمش حساب على المنصة) — منى 1/1/2027. */
+  externalRecipients?: Array<{ email: string; name?: string | null }>;
   /** مع audience = all: الطلاب فقط / الطلاب والمدربين / الجميع. */
   segment?: string;
   studentIds?: string[];
@@ -213,7 +216,19 @@ export async function sendCustomEmail(input: {
     // المستهدفون (قبل أي تصفية حسب القناة).
     let targets: Array<AnnouncementRecipient & { id: string }> = [];
 
-    if (input.audience === "test") {
+    if (input.audience === "external") {
+      // إيميلات خارجية: إيميل بس (مفيش حساب يوصله إشعار).
+      const seen = new Set<string>();
+      for (const r of (input.externalRecipients ?? []).slice(0, MAX_EXTERNAL + 1)) {
+        const email = String(r?.email ?? "").trim().toLowerCase();
+        if (!EMAIL_PATTERN.test(email) || seen.has(email)) continue;
+        seen.add(email);
+        targets.push({ id: "", email, name: String(r?.name ?? "").trim() || null });
+      }
+      if (targets.length === 0) return { success: false, message: "اكتبي إيميل صحيح واحد على الأقل." };
+      if (targets.length > MAX_EXTERNAL) return { success: false, message: `الحد الأقصى ${MAX_EXTERNAL} إيميل في المرة.` };
+      if (!wantEmail) return { success: false, message: "الإيميلات الخارجية بتوصلها الرسالة على الإيميل بس." };
+    } else if (input.audience === "test") {
       const adminEmail = (adminUser.email ?? "").trim();
 
       if (wantEmail && !EMAIL_PATTERN.test(adminEmail)) {
@@ -259,7 +274,7 @@ export async function sendCustomEmail(input: {
     let notifiedCount = 0;
 
     /* ---------- إشعار داخل المنصة ---------- */
-    if (wantNotify) {
+    if (wantNotify && input.audience !== "external") {
       const { data: notification, error: notificationError } = await admin
         .from("notifications")
         .insert({

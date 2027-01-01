@@ -40,7 +40,19 @@ const KIND_TEXT = {
   },
 } as const;
 
-type AudienceMode = "all" | "selected" | "test";
+type AudienceMode = "all" | "selected" | "test" | "external";
+
+/* سطر لكل شخص: «الاسم - الإيميل» أو الإيميل بس (منى 1/1/2027). */
+function parseExternal(text: string) {
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      const email = line.match(/[^\s,;|<>]+@[^\s,;|<>]+\.[^\s,;|<>]+/)?.[0] ?? "";
+      const name = line.replace(email, "").replace(/[<>|,;:\-–—]+/g, " ").replace(/\s+/g, " ").trim();
+      return { email, name };
+    })
+    .filter((row) => row.email);
+}
 
 const INPUT =
   "w-full rounded-xl border border-slate-200 bg-[#FAFBFC] px-3 text-[11px] font-semibold text-[#07152E] outline-none transition focus:border-[#F7B548] focus:bg-white";
@@ -49,6 +61,7 @@ const AUDIENCE_LABEL: Record<string, string> = {
   all: "كل الطلاب",
   selected: "طلاب محددون",
   test: "تجربة لي فقط",
+  external: "إيميلات خارجية",
 };
 
 const CHANNEL_LABEL: Record<string, string> = {
@@ -84,6 +97,8 @@ export default function CustomEmailComposer({ recentCampaigns, kind = "announcem
   const [buttonText, setButtonText] = useState("");
   const [buttonUrl, setButtonUrl] = useState("");
   const [mode, setMode] = useState<AudienceMode>("test");
+  const [externalText, setExternalText] = useState("");
+  const externalList = useMemo(() => parseExternal(externalText), [externalText]);
   const [segment, setSegment] = useState<AudienceSegment>("everyone");
   const [sendEmailChannel, setSendEmailChannel] = useState(true);
   const [sendNotifyChannel, setSendNotifyChannel] = useState(false);
@@ -199,6 +214,11 @@ export default function CustomEmailComposer({ recentCampaigns, kind = "announcem
       return;
     }
 
+    if (mode === "external" && externalList.length === 0) {
+      setFeedback({ ok: false, text: "اكتبي إيميل صحيح واحد على الأقل." });
+      return;
+    }
+
     let allLabel = "كل الطلاب (لا يشمل الحسابات الموقوفة)";
     if (mode === "all") {
       try {
@@ -214,7 +234,9 @@ export default function CustomEmailComposer({ recentCampaigns, kind = "announcem
         ? allLabel
         : mode === "selected"
           ? `${selected.size} طالب`
-          : "حسابك أنتِ فقط (تجربة)";
+          : mode === "external"
+            ? `${externalList.length} إيميل خارجي (${externalList.map((r) => r.email).join("، ")})`
+            : "حسابك أنتِ فقط (تجربة)";
 
     if (
       mode !== "test" &&
@@ -232,6 +254,7 @@ export default function CustomEmailComposer({ recentCampaigns, kind = "announcem
         audience: mode,
         segment: mode === "all" ? segment : undefined,
         studentIds: mode === "selected" ? [...selected] : undefined,
+        externalRecipients: mode === "external" ? externalList : undefined,
         buttonText,
         buttonUrl,
         channels: {
@@ -252,6 +275,7 @@ export default function CustomEmailComposer({ recentCampaigns, kind = "announcem
         setButtonText("");
         setButtonUrl("");
         setSelected(new Set());
+        setExternalText("");
         setAttachments([]);
       }
     });
@@ -425,7 +449,7 @@ export default function CustomEmailComposer({ recentCampaigns, kind = "announcem
             إلى من سيُرسل؟
           </p>
 
-          {(["test", "all", "selected"] as AudienceMode[]).map((value) => (
+          {(["test", "all", "selected", "external"] as AudienceMode[]).map((value) => (
             <label
               key={value}
               className="flex cursor-pointer items-center gap-3"
@@ -442,7 +466,9 @@ export default function CustomEmailComposer({ recentCampaigns, kind = "announcem
                   ? "تجربة: أرسله لإيميلي أنا فقط (أنصح بالبدء بها)"
                   : value === "all"
                     ? "مجموعة كاملة"
-                    : "طلاب أحددهم بنفسي"}
+                    : value === "selected"
+                      ? "طلاب أحددهم بنفسي"
+                      : "إيميلات أكتبها بنفسي (حتى لو أصحابها مالهمش حساب)"}
               </span>
             </label>
           ))}
@@ -460,6 +486,22 @@ export default function CustomEmailComposer({ recentCampaigns, kind = "announcem
                 </option>
               ))}
             </select>
+            </div>
+          ) : null}
+
+          {mode === "external" ? (
+            <div className="space-y-2 pr-7 pt-1">
+              <textarea
+                value={externalText}
+                onChange={(e) => setExternalText(e.target.value)}
+                rows={4}
+                dir="auto"
+                className={`${INPUT} py-2 leading-6`}
+                placeholder={"سطر لكل شخص: الاسم - الإيميل\nمثال: فايز - name@gmail.com"}
+              />
+              <p className="text-[10px] font-bold text-slate-500">
+                {externalList.length} إيميل صحيح · الرسالة بتوصلهم على الإيميل بس (مالهمش حساب يوصله إشعار)، والاسم بيظهر في التحية.
+              </p>
             </div>
           ) : null}
 
