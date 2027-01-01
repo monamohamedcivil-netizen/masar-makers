@@ -1,18 +1,22 @@
 "use client";
 
-import Link from "next/link";
-import { CheckCircle2, Clock, Download, Smartphone, WifiOff } from "lucide-react";
+import { CheckCircle2, Clock, Smartphone, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import OfflineCenter from "@/components/offline/OfflineCenter";
 import OfflineRequestButton from "@/components/offline/OfflineRequestButton";
 
 /*
  * تبويب «المحاضرات دون اتصال بالإنترنت» جنب أسماء المسارات في «رحلاتي الاحترافية» (منى 1/1/2027):
- * بيعرض الكورس أو المحاضرات المفعّلة للطالب، وزرار صفحة التنزيل؛ ولو مفيش اشتراك: زرار طلب التفعيل.
+ * - الطالب (اشتراكه مفعّل): بيشوف محاضراته وينزّلها ويشغّلها من التبويب نفسه (من غير صفحة منفصلة).
+ * - من غير إنترنت: التطبيق بيفتح على طول على محاضراته المنزّلة (public/sw.js + /offline).
+ * - عرض الأدمن لصفحة الطالب: قايمة محاضرات الطالب وحالة اشتراكه (للعرض بس).
+ * - من غير اشتراك: زرار طلب التفعيل على الواتساب.
  */
 type Item = { id: string; kind: "lesson" | "trial"; title: string; courseTitle: string; available: boolean };
 type Catalog = {
   items: Item[];
+  isAdmin?: boolean;
   subscription: { status: string; expiresAt: string | null; deviceKind: "mobile" | "desktop" | null } | null;
 };
 
@@ -39,6 +43,18 @@ export default function OfflineLecturesTab({ userId }: { userId?: string } = {})
   const active = sub?.status === "active";
   const lessons = (catalog?.items ?? []).filter((item) => item.kind === "lesson");
 
+  // الطالب نفسه (أو الأدمن وهو بيجرب على حسابه): التنزيل والتشغيل من التبويب مباشرة.
+  if (!userId && (active || catalog?.isAdmin)) {
+    return (
+      <div dir="rtl" className="rounded-3xl border border-slate-200 bg-white p-5 text-[#07152E]">
+        <h3 className="mb-4 flex items-center gap-2 text-lg font-black">
+          <WifiOff className="h-5 w-5 text-[#A86A12]" /> المحاضرات دون اتصال بالإنترنت
+        </h3>
+        <OfflineCenter embedded />
+      </div>
+    );
+  }
+
   return (
     <div dir="rtl" className="rounded-3xl border border-slate-200 bg-white p-5 text-[#07152E]">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -50,16 +66,7 @@ export default function OfflineLecturesTab({ userId }: { userId?: string } = {})
             نزّل محاضراتك على جهازك وشاهدها في أي وقت دون الحاجة إلى الإنترنت.
           </p>
         </div>
-        {active ? (
-          <Link
-            href="/offline"
-            className="inline-flex items-center gap-2 rounded-2xl bg-[#07152E] px-5 py-3 text-sm font-black text-[#F7B548] hover:bg-[#0B1D3D]"
-          >
-            <Download className="h-4 w-4" /> فتح صفحة التنزيل
-          </Link>
-        ) : (
-          <OfflineRequestButton userId={userId} />
-        )}
+        {active ? null : <OfflineRequestButton userId={userId} />}
       </div>
 
       {active ? (

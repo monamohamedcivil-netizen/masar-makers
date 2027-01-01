@@ -40,7 +40,12 @@ const fmtMb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(0)} ميجا
 const fmtDate = (ms: number | string) =>
   new Intl.DateTimeFormat("ar-EG", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(ms));
 
-export default function OfflineCenter() {
+/*
+ * embedded: جوه تبويب «المحاضرات دون اتصال بالإنترنت» في صفحة الطالب (من غير عنوان الصفحة ورابط الرجوع).
+ * غير كده: شاشة التطبيق لما يتفتح من غير إنترنت (/offline) — الطالب مش محتاج يفتحها بنفسه.
+ */
+export default function OfflineCenter({ embedded = false }: { embedded?: boolean } = {}) {
+  const [warm, setWarm] = useState(false);
   const [online, setOnline] = useState(true);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [downloads, setDownloads] = useState<OfflineVideo[]>([]);
@@ -111,6 +116,16 @@ export default function OfflineCenter() {
     window.addEventListener("offline", updateOnline);
 
     void refreshLocal();
+    // نسخة «تسخين» جوه إطار مخفي: بتحفظ الشاشة بس، من غير ما تكلم السيرفر.
+    if (new URLSearchParams(window.location.search).get("warm") === "1") {
+      return () => {
+        window.removeEventListener("online", updateOnline);
+        window.removeEventListener("offline", updateOnline);
+      };
+    }
+    // من التبويب: بنحمّل شاشة الأوفلاين مرة في إطار مخفي علشان تتحفظ على الجهاز،
+    // فلما التطبيق يتفتح من غير إنترنت يفتح عليها على طول.
+    if (embedded && navigator.onLine) window.setTimeout(() => setWarm(true), 3000);
     if (navigator.onLine) {
       void syncLicense();
       fetch("/api/offline/catalog", { cache: "no-store" })
@@ -125,7 +140,7 @@ export default function OfflineCenter() {
       window.removeEventListener("online", updateOnline);
       window.removeEventListener("offline", updateOnline);
     };
-  }, [refreshLocal, syncLicense]);
+  }, [refreshLocal, syncLicense, embedded]);
 
   const startDownload = async (item: CatalogItem) => {
     setMessage("");
@@ -172,22 +187,28 @@ export default function OfflineCenter() {
   const subActive = sub?.status === "active";
 
   return (
-    <div dir="rtl" className="mx-auto max-w-4xl px-4 py-8 text-[#07152E]">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-black">المشاهدة دون اتصال بالإنترنت</h1>
-        {online ? (
-          <Link href="/dashboard" className="text-sm font-bold text-[#A86A12] hover:underline">
-            العودة إلى صفحتي
-          </Link>
-        ) : null}
-      </div>
+    <div dir="rtl" className={embedded ? "text-[#07152E]" : "mx-auto max-w-4xl px-4 py-8 text-[#07152E]"}>
+      {!embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-black">المحاضرات دون اتصال بالإنترنت</h1>
+          {online ? (
+            <Link href="/dashboard" className="text-sm font-bold text-[#A86A12] hover:underline">
+              العودة إلى صفحتي
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+      {warm ? (
+        <iframe src="/offline?warm=1" title="offline-warmup" aria-hidden="true" tabIndex={-1} className="hidden" />
+      ) : null}
 
-      <div className="mt-5 rounded-2xl border border-[#F7B548]/50 bg-[#FFF8E7] p-4 text-sm font-bold leading-7">
+      <div className={`${embedded ? "" : "mt-5 "}rounded-2xl border border-[#F7B548]/50 bg-[#FFF8E7] p-4 text-sm font-bold leading-7`}>
         <p className="flex items-center gap-2">
           <Smartphone className="h-4 w-4 shrink-0" /> يتاح التنزيل على جهاز واحد فقط (هاتف أو حاسوب). أما المشاهدة عبر الإنترنت فتظل متاحة من أي جهاز.
         </p>
         <p className="mt-1">المحاضرات مخصصة للاستخدام الشخصي فقط، وهي محمية بأنظمة مرتبطة بحسابك.</p>
-        <p className="mt-1">يُرجى فتح هذه الصفحة مع الاتصال بالإنترنت مرة كل 7 أيام على الأقل للتحقق من صلاحية اشتراكك.</p>
+        <p className="mt-1">يُرجى فتح التطبيق مع الاتصال بالإنترنت مرة كل 7 أيام على الأقل للتحقق من صلاحية اشتراكك.</p>
+        <p className="mt-1">بدون إنترنت: افتح تطبيق Masar Makers من شاشة جهازك، وستظهر لك محاضراتك المنزّلة مباشرة.</p>
       </div>
 
       {!online ? (

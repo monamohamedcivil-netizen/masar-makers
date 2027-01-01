@@ -203,6 +203,11 @@ function CareerPathsPanel({
   previewUserId?: string;
 }) {
   const isArabic = locale === "ar";
+  // ?tab=offline-lectures (زرار «محاضراتي أوفلاين») بيفتح تبويب المحاضرات دون اتصال على طول.
+  const [offlineTabFromUrl, setOfflineTabFromUrl] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "offline-lectures") setOfflineTabFromUrl(true);
+  }, []);
   if (!paths.length) {
     return (
       <EmptyPanel
@@ -217,6 +222,8 @@ function CareerPathsPanel({
 
   return (
     <JourneyTabs
+      key={offlineTabFromUrl ? "offline" : "paths"}
+      defaultTabId={offlineTabFromUrl ? "offline-lectures" : undefined}
       ariaLabel={isArabic ? "المسارات المهنية المشترك بها" : "Enrolled career paths"}
       tabs={paths.map((path): JourneyTabItem => ({
         id: path.pathId,
