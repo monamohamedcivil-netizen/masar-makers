@@ -10,14 +10,17 @@ import { checkLicense, readChunk, touchLicense, videoAllowed, type OfflineStuden
  * مشغّل المحاضرات المنزّلة (تجربة المشاهدة دون اتصال — منى 31/12/2026).
  * - بيشغّل المقاطع المتشفرة من الجهاز عن طريق hls.js (بيتحمل من jsdelivr ويتحفظ على الجهاز مع صفحة /offline).
  * - العلامة المتحركة (الاسم + الإيميل + كود الطالب) زي مشغّل المنصة.
- * - فوق العلامة المطبوعة جنب الشعار: مربع بنفس الشكل (شفاف علشان ما يضايقش الطالب) فيه كود الطالب الحقيقي بدل الكود المخفي.
- *   مكانه مظبوط على علامة مكتبة Masar Test (نسبة مئوية من مساحة الفيديو).
+ * - فوق العلامة المطبوعة جنب الشعار: مربع بنفس الشكل فيه كود الطالب الحقيقي بدل الكود المخفي.
+ *   العلامة المطبوعة v2 (منى 1/1/2027): صورة بحجم الفيديو كله متمددة على الفيديو في Bunny، فمكانها معروف بالظبط.
+ *   المربع أصغر وتحته على خط تحت الشعار، وبدايته مستخبية ورا الشعار (بنقص مكان الشعار من المربع فيبان الشعار المطبوع).
  */
 const HLS_SRC = "https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js";
 const FAKE_HOST = "https://mmoff.local";
 
-// مكان المربع اللي جنب الشعار في العلامة المطبوعة (من لقطة فيديو مكتبة Masar Test).
-const COVER = { left: 72.3, top: 82.3, width: 18.0, height: 7.7 };
+// مكان مربع العلامة المطبوعة v2 (نسبة مئوية من الفيديو) — من /home/claude/wm/make2.py.
+const COVER = { left: 70.729, top: 87.315, width: 21.406, height: 5.37 };
+// مكان الشعار بالنسبة للمربع (بيتقص من المربع علشان المربع يبان إنه طالع من ورا الشعار).
+const COVER_LOGO_MASK = "radial-gradient(ellipse 28.345% 140.517% at 100.122% -25%, transparent 98.5%, #000 100%)";
 
 const WATERMARK_POSITIONS = [
   "left-[6%] top-[10%]",
@@ -75,6 +78,8 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
   const [error, setError] = useState("");
   const [big, setBig] = useState(false);
   const [spot, setSpot] = useState(0);
+  const bigRef = useRef(false);
+  bigRef.current = big;
   const en = useSiteLocale() === "en";
   const enRef = useRef(en);
   enRef.current = en;
@@ -235,12 +240,44 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
     }
   };
 
+  // زرار ملء الشاشة بتاع المشغّل نفسه (أو الضغط مرتين على الفيديو): بدل ما الفيديو لوحده يملا الشاشة
+  // (وتختفي العلامات اللي فوقه)، بنملا الشاشة بالإطار كله بالعلامات — منى 1/1/2027.
   useEffect(() => {
+    const media = videoRef.current;
     const onChange = () => {
-      if (!document.fullscreenElement) setBig(false);
+      const current = document.fullscreenElement;
+      if (media && current === media) {
+        const wasBig = bigRef.current;
+        void document.exitFullscreen().then(async () => {
+          if (wasBig) {
+            setBig(false);
+            return;
+          }
+          setBig(true);
+          try {
+            await frameRef.current?.requestFullscreen();
+          } catch {
+            // من غير ملء شاشة حقيقي: الإطار بيكبر على الصفحة كلها.
+          }
+        });
+        return;
+      }
+      if (!current && frameRef.current && !document.fullscreenElement) {
+        // خرج من ملء الشاشة (Esc أو الزرار).
+        if (bigRef.current && document.visibilityState === "visible") setBig(false);
+      }
+    };
+    // الآيفون: ملء الشاشة بيفتح مشغّل Apple (من غير العلامات)، فبنقفله ونكبّر الإطار بدله.
+    const onWebkitBegin = () => {
+      (media as HTMLVideoElement & { webkitExitFullscreen?: () => void } | null)?.webkitExitFullscreen?.();
+      setBig(true);
     };
     document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
+    media?.addEventListener("webkitbeginfullscreen", onWebkitBegin);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      media?.removeEventListener("webkitbeginfullscreen", onWebkitBegin);
+    };
   }, []);
 
   return (
@@ -263,19 +300,35 @@ export default function OfflinePlayer({ video, student, onClose }: { video: Offl
           controls
           playsInline
           disablePictureInPicture
-          controlsList="nodownload nofullscreen noremoteplayback"
+          controlsList="nodownload noremoteplayback"
         />
 
-        {/* مربع الكود الحقيقي فوق الكود المخفي المطبوع جنب الشعار */}
+        {/* مربع الكود الحقيقي فوق الكود المخفي المطبوع (العلامة v2): غامق علشان الكلام المطبوع تحته ما يبانش */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute z-20 flex select-none flex-col items-end justify-center rounded-[0.9cqw] border border-[#F7B548]/30 bg-[#07152E]/55 px-[0.6cqw] text-right"
-          style={{ left: `${COVER.left}%`, top: `${COVER.top}%`, width: `${COVER.width}%`, height: `${COVER.height}%` }}
+          className="pointer-events-none absolute z-20 select-none border border-[#F7B548]/35 bg-[#07152E]/90"
+          style={{
+            left: `${COVER.left}%`,
+            top: `${COVER.top}%`,
+            width: `${COVER.width}%`,
+            height: `${COVER.height}%`,
+            borderRadius: "0.99cqw",
+            WebkitMaskImage: COVER_LOGO_MASK,
+            maskImage: COVER_LOGO_MASK,
+          }}
         >
-          <span dir="rtl" className="whitespace-nowrap font-bold leading-tight text-white/55" style={{ fontSize: "0.98cqw" }}>
+          <span
+            dir={en ? "ltr" : "rtl"}
+            className="absolute whitespace-nowrap font-bold leading-none text-white/85"
+            style={{ right: "27.737%", top: "12%", fontSize: "0.885cqw" }}
+          >
             {en ? "Registered & tracked copy" : "نسخة مسجلة باسم المشترك ومتتبَّعة"}
           </span>
-          <span dir="ltr" className="w-full whitespace-nowrap text-center font-bold leading-tight text-[#F7B548]/60" style={{ fontSize: "0.82cqw" }}>
+          <span
+            dir="ltr"
+            className="absolute left-0 whitespace-nowrap text-center font-mono font-bold leading-none text-[#F7B548]/85"
+            style={{ right: "25.061%", top: "60%", fontSize: "0.677cqw" }}
+          >
             {student.code} • masarmakers.com
           </span>
         </div>
